@@ -742,13 +742,16 @@
     let trait = null, cursedPerk = null;
     if (kind === "elite") {
       const own = Object.keys(perks());
-      trait = pick(Object.keys(TRAITS).filter((k) => k !== "cursed" || own.length));
+      trait = pick(Object.keys(TRAITS).filter((k) => (k !== "cursed" || own.length) && !(S.mode === "elite" && k === "vicious")));
       if (trait === "cursed") cursedPerk = pick(own);
     }
     B = { kind, def, hp, maxHp: hp, dmg: fi(t.dmg) + (trait === "vicious" ? 1 : 0), armor, armorMax: armor, q: null, locked: false, replays: 0,
       trait, cursedPerk, armoredUsed: false,
       shieldUp: kind === "boss" && !!perks().barrier, firstDone: false, steadyUsed: false, wardUsed: false,
       powers: kind === "boss" || kind === "final" ? powersOf() : [], fx: { haste: 0, fog: 0, thorns: 0, ward: 0 } };
+    // In Elite Challenge a wrong answer ends the run, so powers that trigger on a miss would never matter.
+    // Instead they start the fight already active.
+    if (S.mode === "elite") for (const k of B.powers) B.fx[k] = POWERS[k].turns;
     if (kind === "boss" || kind === "final") renderBossIntro(); else nextQuestion();
   }
   function renderBossIntro() {
@@ -757,9 +760,9 @@
       <h3>BOSS</h3><h1 style="color:${f.color}">${esc(B.def.name)}</h1>
       <div class="art">${Sprites.svg(B.def.sprite, B.def.pal, 200)}</div>
       <p>${esc(B.def.intro)}</p>
-      ${B.powers.length ? `<div class="powers"><h3>SPECIAL POWER${B.powers.length > 1 ? "S" : ""} · triggers every time you answer wrong</h3>${powerList(B.powers)}</div>` : ""}
+      ${B.powers.length ? `<div class="powers"><h3>SPECIAL POWER${B.powers.length > 1 ? "S" : ""} · ${S.mode === "elite" ? "ELITE CHALLENGE: active from the very first question" : "triggers every time you answer wrong"}</h3>${powerList(B.powers)}</div>` : ""}
       <p class="muted">Bosses sign full sentences. Watch the whole clip before you answer.</p>
-      <p class="elite-tag" style="font-size:9px;line-height:1.8">Bosses halve your dodge chance.${B.kind === "final" ? " The Dragon ignores Barriers." : ""}</p>
+      ${S.mode === "elite" ? "" : `<p class="elite-tag" style="font-size:9px;line-height:1.8">Bosses halve your dodge chance.${B.kind === "final" ? " The Dragon ignores Barriers." : ""}</p>`}
       <button class="primary" data-act="fight">Fight!</button></div>`;
     bind({ fight: nextQuestion });
     onKeys((e) => { if (e.key === "Enter") nextQuestion(); });
