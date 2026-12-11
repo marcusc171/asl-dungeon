@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ASL Dungeon — Teacher Code Check</title>
+  <link rel="stylesheet" href="css/style.css">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+  <div id="app" style="max-width:640px">
+    <div class="panel" style="margin-top:30px">
+      <h3>TEACHER TOOL</h3>
+      <h2>Check a victory code</h2>
+      <p class="muted">Type exactly what the student turned in.</p>
+      <label class="pixel" style="font-size:10px">STUDENT NAME</label>
+      <input type="text" id="n" style="margin:6px 0 12px">
+      <label class="pixel" style="font-size:10px">ACCURACY % (number only)</label>
+      <input type="text" id="a" style="margin:6px 0 12px">
+      <label class="pixel" style="font-size:10px">DATE (YYYY-MM-DD)</label>
+      <input type="text" id="d" style="margin:6px 0 12px">
+      <label class="pixel" style="font-size:10px">CODE</label>
+      <input type="text" id="c" style="margin:6px 0 12px">
+      <button class="primary" id="go">Check</button>
+      <p id="out" class="pixel" style="font-size:13px;margin-top:16px"></p>
+    </div>
+  </div>
+  <script>window.Sprites = { svg: () => "" }; window.WORDS = []; window.SENTENCES = []; window.__noBoot = true;</script>
+  <script src="js/game.js"></script>
+  <script>
+    document.getElementById("go").onclick = () => {
+      const v = (id) => document.getElementById(id).value.trim();
+      const ok = window.ASLDungeonCode(v("n"), String(parseInt(v("a"), 10)), v("d")) === v("c").toUpperCase();
+      const out = document.getElementById("out");
+      out.textContent = ok ? "✔ VALID CODE" : "✘ DOES NOT MATCH";
+      out.style.color = ok ? "var(--good)" : "var(--bad)";
+    };
+  </script>
+</body>
+</html>

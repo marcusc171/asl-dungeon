@@ -1,0 +1,744 @@
+/* =====================================================================
+   ASL DUNGEON — game logic
+   Plain JavaScript, no build step. Works on GitHub Pages as-is.
+   ===================================================================== */
+(function () {
+  "use strict";
+
+  /* ---------------- Tuning ---------------- */
+  const TUNE = {
+    playerHp: 15,
+    foe:   { hp: 5,  dmg: 1 },
+    elite: { hp: 7,  dmg: 2 },
+    boss:  { hp: 10, dmg: 2 },
+    final: { hp: 18, dmg: 2 },
+    comboEvery: 3,          // every 3rd correct answer in a row is a critical hit (2 damage)
+    freeReplays: 1,         // free replays per question before scrolls are used
+    restHeal: 6,
+    floorHeal: 4,
+    potionHeal: 5,
+  };
+
+  const ITEMS = {
+    replay: { name: "Replay Scroll",  icon: "📜", desc: "Watch the clip one more time.",      price: 10 },
+    slow:   { name: "Slow-Mo Potion", icon: "🐢", desc: "Replay the clip at half speed.",     price: 15 },
+    fifty:  { name: "50/50 Charm",    icon: "✂️", desc: "Removes two wrong answers.",          price: 20 },
+    shield: { name: "Shield",         icon: "🛡️", desc: "Blocks the next hit you take.",       price: 25 },
+    potion: { name: "Health Potion",  icon: "❤️", desc: `Heals ${TUNE.potionHeal} HP.`,        price: 30 },
+  };
+
+  const FLOORS = [
+    {
+      unit: 2, title: "Floor 1", name: "Hall of Introductions", color: "#7fb7ff",
+      blurb: "Unit 2: About Me. Names, places, colors, personality and hobbies.",
+      foes: [
+        { name: "Shy Slime",      sprite: "slime",  pal: { g: "#7fb7ff", h: "#d6ecff" } },
+        { name: "Name-Tag Bat",   sprite: "bat",    pal: { g: "#9d79d6" } },
+        { name: "Hello Goblin",   sprite: "goblin" },
+        { name: "Mumbling Ghost", sprite: "ghost" },
+      ],
+      elite: { name: "Wallflower Skeleton", sprite: "skeleton" },
+      boss:  { name: "The Name Thief", sprite: "thief", intro: "He stole everyone's name tags! Understand his signing to get them back." },
+    },
+    {
+      unit: 3, title: "Floor 2", name: "Classroom Catacombs", color: "#ffd166",
+      blurb: "Unit 3: School Life. Grades, classes, order, opinions and reasons.",
+      foes: [
+        { name: "Pop Quiz Bat",    sprite: "bat",    pal: { g: "#e9c46a" } },
+        { name: "Homework Goblin", sprite: "goblin", pal: { g: "#90be6d" } },
+        { name: "Tardy Slime",     sprite: "slime",  pal: { g: "#f4a261", h: "#ffe0c2" } },
+        { name: "Detention Ghost", sprite: "ghost",  pal: { w: "#cdb4db" } },
+      ],
+      elite: { name: "Bell Schedule Skeleton", sprite: "skeleton", pal: { w: "#ffe8a3" } },
+      boss:  { name: "The Gradebook Golem", sprite: "golem", intro: "It guards every class schedule in the school. It only listens to full sentences." },
+    },
+    {
+      unit: 4, title: "Floor 3", name: "Campus Labyrinth", color: "#57cc99",
+      blurb: "Unit 4: Around the Campus. Places, people, lost items and story signs.",
+      foes: [
+        { name: "Hallway Slime",   sprite: "slime",  pal: { g: "#57cc99", h: "#d8f3dc" } },
+        { name: "Lost Sock Ghost", sprite: "ghost",  pal: { w: "#bde0fe" } },
+        { name: "Locker Goblin",   sprite: "goblin", pal: { g: "#4cc9f0" } },
+        { name: "Parking-Lot Bat", sprite: "bat",    pal: { g: "#6c757d" } },
+      ],
+      elite: { name: "Hall Monitor Skeleton", sprite: "skeleton", pal: { w: "#d8f3dc" } },
+      boss:  { name: "The Lost & Found Mimic", sprite: "mimic", intro: "It swallowed everything anyone ever lost. Follow its story to get your stuff back." },
+    },
+    {
+      unit: 0, title: "Final Floor", name: "The Dragon's Lair", color: "#e63946",
+      blurb: "Everything from Units 2, 3 and 4. Full sentences. No mercy.",
+      boss: { name: "The Midterm Dragon", sprite: "dragon", pal: { r: "#2a9d8f", g: "#e9c46a" }, intro: "The final test. It signs words and sentences from every unit." },
+    },
+  ];
+
+  const NODE_INFO = {
+    fight:    { label: "Monster",  glyph: "⚔️" },
+    elite:    { label: "Elite",    glyph: "💀" },
+    treasure: { label: "Treasure", glyph: "🎁" },
+    shop:     { label: "Shop",     glyph: "🪙" },
+    rest:     { label: "Campfire", glyph: "🔥" },
+    boss:     { label: "BOSS",     glyph: "👑" },
+  };
+
+  const SAVE_KEY = "aslDungeon.v1";
+  const SECRET = "np-mustangs-asl1";
+
+  /* ---------------- Helpers ---------------- */
+  const app = document.getElementById("app");
+  const rand = (n) => Math.floor(Math.random() * n);
+  const pick = (arr) => arr[rand(arr.length)];
+  const shuffle = (arr) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const wordClip = (w) => `clips/words/${w.id}.mp4`;
+  const sentClip = (s) => `clips/sentences/${s.id}.mp4`;
+  const fmtTime = (ms) => { const m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000); return `${m}:${String(s).padStart(2, "0")}`; };
+
+  function hashCode(str) { // cyrb53
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36).toUpperCase().padStart(8, "0").slice(-6);
+  }
+  window.ASLDungeonCode = (name, acc, date) => hashCode(`${String(name).trim().toUpperCase()}|${acc}|${date}|${SECRET}`);
+
+  /* ---------------- Sound (off by default) ---------------- */
+  let audioCtx = null;
+  function beep(kind) {
+    if (!S || !S.sound) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const seq = { hit: [[520, .06], [780, .08]], crit: [[520, .05], [780, .05], [1040, .12]], hurt: [[200, .12], [140, .16]],
+        coin: [[880, .05], [1320, .1]], win: [[523, .1], [659, .1], [784, .1], [1046, .25]], lose: [[392, .2], [330, .2], [262, .4]] }[kind] || [];
+      let t = audioCtx.currentTime;
+      for (const [f, d] of seq) {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = "square"; o.frequency.value = f; g.gain.value = 0.05;
+        o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + d); t += d;
+      }
+    } catch (e) { /* no audio, no problem */ }
+  }
+
+  /* ---------------- State ---------------- */
+  let S = null;        // the run
+  let B = null;        // the current battle (not saved)
+
+  function newRun(name, mode) {
+    return {
+      v: 1, name, mode, sound: false,
+      floor: 0, row: -1, map: genMap(0), bossDone: false,
+      hp: TUNE.playerHp, maxHp: TUNE.playerHp, gold: 0,
+      items: { replay: 2, slow: 1, fifty: 1, shield: 0, potion: 1 },
+      streak: 0, bestStreak: 0, answered: 0, correct: 0,
+      wordStats: {}, sentStats: {}, recent: [],
+      startedAt: Date.now(), elapsed: 0, lastTick: Date.now(),
+      finished: false, won: false,
+    };
+  }
+
+  function save() {
+    if (!S) return;
+    tick();
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage blocked */ }
+  }
+  function loadSave() {
+    try { const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null; const s = JSON.parse(raw); return s && s.v === 1 ? s : null; } catch (e) { return null; }
+  }
+  function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+  function tick() { if (!S || S.finished) return; const now = Date.now(); S.elapsed += Math.min(now - (S.lastTick || now), 5 * 60000); S.lastTick = now; }
+
+  function genMap(floorIdx) {
+    const f = FLOORS[floorIdx];
+    const node = (type) => ({ type, done: false });
+    if (f.unit === 0) return [["shop", "rest"].map(node)];
+    return [
+      ["fight", "fight"],
+      shuffle(["fight", "elite", "treasure"]),
+      shuffle(["fight", "shop", "fight"]),
+      shuffle(["rest", "treasure", "elite"]),
+      shuffle(["fight", "elite"]),
+    ].map((r) => r.map(node));
+  }
+
+  /* ---------------- Question building ---------------- */
+  function floorWords() {
+    const u = FLOORS[S.floor].unit;
+    return u === 0 ? WORDS.slice() : WORDS.filter((w) => w.units.includes(u));
+  }
+  function floorSentences() {
+    const u = FLOORS[S.floor].unit;
+    return u === 0 ? SENTENCES.slice() : SENTENCES.filter((s) => s.units.includes(u));
+  }
+  function weighted(list, weightFn) {
+    const ws = list.map(weightFn); const total = ws.reduce((a, b) => a + b, 0);
+    let r = Math.random() * total;
+    for (let i = 0; i < list.length; i++) { r -= ws[i]; if (r <= 0) return list[i]; }
+    return list[list.length - 1];
+  }
+  function statWeight(st) { // unseen and missed signs come up more often
+    if (!st) return 4;
+    if (st.m > st.c) return 5;
+    if (st.m > 0) return 3;
+    return 1;
+  }
+  function pickWord() {
+    const pool = floorWords().filter((w) => !S.recent.includes(w.id));
+    const w = weighted(pool, (w) => statWeight(S.wordStats[w.id]));
+    S.recent.push(w.id); if (S.recent.length > 5) S.recent.shift();
+    return w;
+  }
+  function distractors(target, n) {
+    const same = shuffle(WORDS.filter((w) => w.cat === target.cat && w.id !== target.id && w.en !== target.en));
+    const out = same.slice(0, n);
+    if (out.length < n) {
+      const more = shuffle(floorWords().filter((w) => w.id !== target.id && !out.includes(w)));
+      out.push(...more.slice(0, n - out.length));
+    }
+    return out;
+  }
+  function pickSentence() {
+    const pool = floorSentences().filter((s) => !S.recent.includes(s.id));
+    const s = weighted(pool, (s) => statWeight(S.sentStats[s.id]));
+    S.recent.push(s.id); if (S.recent.length > 5) S.recent.shift();
+    return s;
+  }
+
+  function buildQuestion() {
+    const kind = B.kind;
+    const roll = Math.random();
+    const sentenceChance = kind === "final" ? 0.5 : kind === "boss" ? 0.45 : 0;
+    const pickChance = kind === "elite" ? 0.35 : kind === "foe" ? 0.15 : 0.2;
+    if (roll < sentenceChance && floorSentences().length) {
+      const s = pickSentence();
+      const opts = shuffle([s.en, ...s.wrong.slice(0, 3)]);
+      return { type: "sentence", target: s, options: opts, answer: opts.indexOf(s.en), clip: sentClip(s) };
+    }
+    const w = pickWord();
+    const opts = shuffle([w, ...distractors(w, 3)]);
+    if (roll < sentenceChance + pickChance) {
+      return { type: "pick", target: w, options: opts, answer: opts.indexOf(w) };
+    }
+    return { type: "sign", target: w, options: opts, answer: opts.indexOf(w), clip: wordClip(w) };
+  }
+
+  /* ---------------- Rendering: shared ---------------- */
+  function hpBar(cur, max, enemy) {
+    const pct = Math.max(0, (cur / max) * 100);
+    return `<div class="hp-bar ${enemy ? "enemy" : ""}" style="min-width:${enemy ? 220 : 160}px"><i style="width:${pct}%"></i><b>${Math.max(0, cur)} / ${max}</b></div>`;
+  }
+  function hud() {
+    const f = FLOORS[S.floor];
+    const items = Object.keys(ITEMS).map((k) => `<span class="item-chip ${S.items[k] ? "" : "off"}" title="${esc(ITEMS[k].name)}: ${esc(ITEMS[k].desc)}">${ITEMS[k].icon} ${S.items[k]}</span>`).join("");
+    return `<div class="panel hud" style="--floor:${f.color}">
+      <span class="floor-name">${esc(f.title)}: ${esc(f.name)}</span>
+      <span class="stat">HP ${hpBar(S.hp, S.maxHp)}</span>
+      <span class="stat">🪙 ${S.gold}</span>
+      <span class="items">${items}</span>
+      <span class="spacer"></span>
+      ${S.mode === "practice" ? `<span class="stat muted">PRACTICE</span>` : ""}
+      <button class="icon-btn small" data-act="sound" title="Sound on/off">${S.sound ? "🔊" : "🔇"}</button>
+      <button class="icon-btn small" data-act="book">Sign Book</button>
+    </div>`;
+  }
+  function bind(map) {
+    app.querySelectorAll("[data-act]").forEach((el) => {
+      const act = el.dataset.act;
+      el.addEventListener("click", (e) => {
+        if (act === "sound") { S.sound = !S.sound; save(); el.textContent = S.sound ? "🔊" : "🔇"; return; }
+        if (act === "book") { openBook(); return; }
+        if (map[act]) map[act](el, e);
+      });
+    });
+  }
+  let keyHandler = null;
+  function onKeys(fn) { keyHandler = fn; }
+  document.addEventListener("keydown", (e) => {
+    if (e.target && e.target.tagName === "INPUT") return;
+    if (document.querySelector(".modal-back")) { if (e.key === "Escape") closeModal(); return; }
+    if (keyHandler) keyHandler(e);
+  });
+
+  /* ---------------- Title ---------------- */
+  function renderTitle() {
+    onKeys(null);
+    const saved = loadSave();
+    const canContinue = saved && !saved.finished;
+    let mode = "normal";
+    app.innerHTML = `
+      <div class="title-wrap">
+        <div class="panel">
+          <h3>ASL 1 · MIDTERM STUDY GUIDE</h3>
+          <h1>ASL DUNGEON</h1>
+          <div class="title-art">${Sprites.svg("hero", null, 96)}${Sprites.svg("slime", { g: "#7fb7ff" }, 84)}${Sprites.svg("dragon", { r: "#2a9d8f", g: "#e9c46a" }, 150)}</div>
+          <ul class="how">
+            <li>Watch the sign, then pick what it means. <b>Right answers hit the monster.</b> Wrong answers let it hit you.</li>
+            <li>Get ${TUNE.comboEvery} right in a row for a <b>critical hit</b> (double damage).</li>
+            <li>Three floors, one for each unit (2, 3, 4), then the <b>Midterm Dragon</b>.</li>
+            <li>Keys: <b>1–4</b> to answer, <b>R</b> to replay, <b>Enter</b> to continue.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          ${canContinue ? `<h2>Welcome back, ${esc(saved.name)}</h2>
+            <p class="muted">${esc(FLOORS[saved.floor].title)}: ${esc(FLOORS[saved.floor].name)} · HP ${saved.hp}/${saved.maxHp}</p>
+            <div class="row"><button class="primary" data-act="continue">Continue run</button></div>
+            <hr style="border-color:var(--line);margin:20px 0">
+            <h3>OR START OVER</h3>` : `<h2>New adventurer</h2>`}
+          <label class="pixel" style="font-size:10px;display:block;margin:10px 0 8px">FIRST AND LAST NAME</label>
+          <input type="text" id="name" maxlength="40" autocomplete="off" value="${canContinue ? "" : ""}">
+          <div class="mode-pick">
+            <button class="selected" data-act="mode" data-mode="normal">ADVENTURE<span>Lose all your HP and the run ends. Beat the dragon for a victory code.</span></button>
+            <button data-act="mode" data-mode="practice">PRACTICE<span>You can't die. No victory code. Good for a first try.</span></button>
+          </div>
+          <div class="row"><button class="primary" data-act="start" style="flex:1">Enter the dungeon</button></div>
+          <div class="row" style="margin-top:12px"><button class="small" data-act="study">Study the Sign Book first</button></div>
+          <p class="muted" id="err" style="min-height:1.5em"></p>
+        </div>
+      </div>`;
+    bind({
+      mode: (el) => { mode = el.dataset.mode; app.querySelectorAll(".mode-pick button").forEach((b) => b.classList.toggle("selected", b === el)); },
+      start: () => {
+        const name = app.querySelector("#name").value.trim();
+        if (name.length < 2) { app.querySelector("#err").textContent = "Type your name first."; app.querySelector("#name").focus(); return; }
+        if (canContinue && !confirm("Start a new run? Your saved run will be erased.")) return;
+        S = newRun(name, mode); save(); renderFloorIntro();
+      },
+      continue: () => { S = saved; S.lastTick = Date.now(); if (S.pending) startBattle(S.pending); else renderMap(); },
+      study: () => openBook(true),
+    });
+    const nameEl = app.querySelector("#name");
+    nameEl.addEventListener("keydown", (e) => { if (e.key === "Enter") app.querySelector('[data-act="start"]').click(); });
+    if (!canContinue) nameEl.focus();
+  }
+
+  /* ---------------- Floor intro ---------------- */
+  function renderFloorIntro() {
+    const f = FLOORS[S.floor];
+    app.innerHTML = `<div class="room panel" style="--floor:${f.color}">
+      <h3>${esc(f.title.toUpperCase())}</h3>
+      <h1 style="color:${f.color}">${esc(f.name)}</h1>
+      <p>${esc(f.blurb)}</p>
+      <div class="art">${Sprites.svg(f.boss.sprite, f.boss.pal, 150)}</div>
+      <p class="muted">Waiting at the bottom: <b>${esc(f.boss.name)}</b></p>
+      <button class="primary" data-act="go">Descend</button>
+    </div>`;
+    bind({ go: renderMap });
+    onKeys((e) => { if (e.key === "Enter") renderMap(); });
+  }
+
+  /* ---------------- Map ---------------- */
+  function renderMap() {
+    B = null; save();
+    const f = FLOORS[S.floor];
+    const rows = S.map.map((row, ri) => `<div class="map-row">${row.map((n, ni) => {
+      const info = NODE_INFO[n.type];
+      const avail = ri === S.row + 1;
+      const cls = n.done ? "done current" : avail ? "avail" : ri <= S.row ? "done" : "locked";
+      return `<button class="node ${cls}" ${avail ? `data-act="node" data-r="${ri}" data-n="${ni}"` : "disabled"}><span class="glyph">${info.glyph}</span>${info.label}</button>`;
+    }).join("")}</div>`);
+    const bossAvail = S.row === S.map.length - 1;
+    rows.push(`<div class="map-row"><button class="node boss ${bossAvail ? "avail" : "locked"}" ${bossAvail ? 'data-act="boss"' : "disabled"}>
+      <span class="glyph">${NODE_INFO.boss.glyph}</span>${esc(f.boss.name)}</button></div>`);
+    app.innerHTML = `${hud()}
+      <div class="panel" style="--floor:${f.color}">
+        <div class="row"><h2 style="margin:0">Choose your path</h2><span class="spacer"></span>
+          ${S.items.potion && S.hp < S.maxHp ? `<button class="small" data-act="potion">Drink potion (+${TUNE.potionHeal} HP)</button>` : ""}
+        </div>
+        <p class="muted" style="margin:6px 0 0">Start at the bottom. Pick one room on each level. Elites are tougher but drop better loot.</p>
+        <div class="map">${rows.join("")}</div>
+      </div>`;
+    bind({
+      node: (el) => {
+        const r = +el.dataset.r, n = +el.dataset.n;
+        S.map[r][n].done = true; S.row = r; save();
+        const type = S.map[r][n].type;
+        if (type === "fight") startBattle("foe");
+        else if (type === "elite") startBattle("elite");
+        else if (type === "treasure") renderTreasure();
+        else if (type === "shop") renderShop();
+        else if (type === "rest") renderRest();
+      },
+      boss: () => startBattle(f.unit === 0 ? "final" : "boss"),
+      potion: () => { usePotion(); renderMap(); },
+    });
+    onKeys(null);
+  }
+
+  function usePotion() {
+    if (!S.items.potion || S.hp >= S.maxHp) return false;
+    S.items.potion--; S.hp = Math.min(S.maxHp, S.hp + TUNE.potionHeal); save(); return true;
+  }
+
+  /* ---------------- Rooms ---------------- */
+  function giveRandomItem() {
+    const k = pick(["replay", "replay", "slow", "slow", "fifty", "shield", "potion"]);
+    S.items[k]++; return k;
+  }
+  function renderTreasure() {
+    const gold = 15 + rand(11); S.gold += gold;
+    const k = giveRandomItem(); save(); beep("coin");
+    app.innerHTML = `${hud()}<div class="room panel">
+      <h2>Treasure!</h2><div class="art">${Sprites.svg("chest", null, 140)}</div>
+      <p>You found <b>🪙 ${gold} gold</b> and a <b>${ITEMS[k].icon} ${esc(ITEMS[k].name)}</b>.</p>
+      <p class="muted">${esc(ITEMS[k].desc)}</p>
+      <button class="primary" data-act="back">Back to the map</button></div>`;
+    bind({ back: renderMap });
+    onKeys((e) => { if (e.key === "Enter") renderMap(); });
+  }
+  function renderRest() {
+    app.innerHTML = `${hud()}<div class="room panel">
+      <h2>Campfire</h2><div class="art" style="font-size:90px;line-height:1">🔥</div>
+      <p>Take a breather. Choose one:</p>
+      <div class="row" style="justify-content:center">
+        <button class="primary" data-act="heal">Rest: heal ${TUNE.restHeal} HP</button>
+        <button data-act="train">Study: +2 📜 Replay Scrolls</button>
+      </div>
+      <p class="muted">Tip: open the Sign Book (top right) to review signs you've missed.</p></div>`;
+    bind({
+      heal: () => { S.hp = Math.min(S.maxHp, S.hp + TUNE.restHeal); save(); renderMap(); },
+      train: () => { S.items.replay += 2; save(); renderMap(); },
+    });
+  }
+  function renderShop() {
+    const stock = Object.keys(ITEMS).map((k) => ({ k, ...ITEMS[k] }));
+    stock.push({ k: "maxhp", name: "Heart Crystal", icon: "💎", desc: "+3 max HP (and heals 3).", price: 50 });
+    const draw = () => {
+      app.innerHTML = `${hud()}<div class="room panel">
+        <h2>The Shop</h2><p class="muted">"Signs aren't free, adventurer. But these help."</p>
+        <div class="shop-grid">${stock.map((it) => `<div class="panel shop-item">
+          <div class="pixel" style="font-size:11px">${it.icon} ${esc(it.name)}</div><span>${esc(it.desc)}</span>
+          <button class="small" data-act="buy" data-k="${it.k}" ${S.gold < it.price ? "disabled" : ""}>Buy · 🪙 ${it.price}</button></div>`).join("")}</div>
+        <button class="primary" data-act="back">Leave the shop</button></div>`;
+      bind({
+        buy: (el) => {
+          const it = stock.find((s) => s.k === el.dataset.k); if (!it || S.gold < it.price) return;
+          S.gold -= it.price;
+          if (it.k === "maxhp") { S.maxHp += 3; S.hp = Math.min(S.maxHp, S.hp + 3); } else S.items[it.k]++;
+          beep("coin"); save(); draw();
+        },
+        back: renderMap,
+      });
+    };
+    draw();
+  }
+
+  /* ---------------- Battle ---------------- */
+  function startBattle(kind) {
+    const f = FLOORS[S.floor];
+    const def = kind === "foe" ? pick(f.foes) : kind === "elite" ? f.elite : f.boss;
+    const t = TUNE[kind];
+    S.pending = kind; save();
+    B = { kind, def, hp: t.hp, maxHp: t.hp, dmg: t.dmg, q: null, locked: false, replays: 0, shieldUp: false };
+    if (kind === "boss" || kind === "final") renderBossIntro(); else nextQuestion();
+  }
+  function renderBossIntro() {
+    const f = FLOORS[S.floor];
+    app.innerHTML = `${hud()}<div class="room panel">
+      <h3>BOSS</h3><h1 style="color:${f.color}">${esc(B.def.name)}</h1>
+      <div class="art">${Sprites.svg(B.def.sprite, B.def.pal, 200)}</div>
+      <p>${esc(B.def.intro)}</p>
+      <p class="muted">Bosses sign full sentences. Watch the whole clip before you answer.</p>
+      <button class="primary" data-act="fight">Fight!</button></div>`;
+    bind({ fight: nextQuestion });
+    onKeys((e) => { if (e.key === "Enter") nextQuestion(); });
+  }
+
+  function nextQuestion() {
+    B.q = buildQuestion(); B.locked = false; B.replays = 0; B.slow = false;
+    renderBattle();
+  }
+
+  function renderBattle() {
+    const q = B.q, f = FLOORS[S.floor];
+    const tag = { foe: "MONSTER", elite: "ELITE", boss: "BOSS", final: "FINAL BOSS" }[B.kind];
+    let stage;
+    if (q.type === "pick") {
+      stage = `<div class="panel prompt">Which clip shows this sign?<big>${esc(q.target.en)}</big></div>
+        <div class="clip-grid">${q.options.map((w, i) => `<button class="clip-tile" data-act="ans" data-i="${i}" aria-label="Clip ${i + 1}">
+          <kbd>${i + 1}</kbd><video src="${wordClip(w)}" muted playsinline loop autoplay preload="auto"></video></button>`).join("")}</div>`;
+    } else {
+      stage = `<div class="video-card"><video id="clip" src="${q.clip}" muted playsinline preload="auto"></video>
+          <div class="overlay hidden" id="tap">▶ TAP TO PLAY</div></div>
+        <div class="video-tools">${replayButtons()}</div>`;
+    }
+    const answers = q.type === "pick" ? "" : `<div class="answers ${q.type === "sentence" ? "sentences" : ""}">${q.options.map((o, i) =>
+      `<button data-act="ans" data-i="${i}"><kbd>${i + 1}</kbd>${esc(q.type === "sentence" ? o : o.en)}</button>`).join("")}</div>`;
+    const combo = S.streak > 0 ? `🔥 Streak ${S.streak}${(S.streak + 1) % TUNE.comboEvery === 0 ? " · next hit is a CRIT!" : ""}` : "";
+
+    app.innerHTML = `${hud()}
+      <div class="battle" style="--floor:${f.color}">
+        <div class="stage">${stage}${answers}</div>
+        <div class="arena">
+          <div class="panel foe-card" id="foeCard">
+            <div class="foe-tag">${tag}</div>
+            <div class="foe-name">${esc(B.def.name)}</div>
+            <div class="foe-sprite idle" id="foeSprite">${Sprites.svg(B.def.sprite, B.def.pal, B.kind === "foe" ? 120 : 150)}</div>
+            <div class="row" style="justify-content:center">${hpBar(B.hp, B.maxHp, true)}</div>
+          </div>
+          <div class="combo">${combo}</div>
+          <div class="row" id="battleTools">
+            <button class="small" data-act="fifty" ${S.items.fifty ? "" : "disabled"}>✂️ 50/50 (${S.items.fifty})</button>
+            <button class="small" data-act="shield" ${S.items.shield && !B.shieldUp ? "" : "disabled"}>🛡️ ${B.shieldUp ? "Shield up!" : `Shield (${S.items.shield})`}</button>
+            <button class="small" data-act="potion" ${S.items.potion && S.hp < S.maxHp ? "" : "disabled"}>❤️ Potion (${S.items.potion})</button>
+          </div>
+          <div id="fb"></div>
+        </div>
+      </div>`;
+
+    bind({
+      ans: (el) => answer(+el.dataset.i),
+      replay: () => replay(false),
+      slow: () => replay(true),
+      fifty: () => useFifty(),
+      shield: () => { if (!S.items.shield || B.shieldUp) return; S.items.shield--; B.shieldUp = true; save(); refreshChrome(); },
+      potion: () => { if (usePotion()) refreshChrome(); },
+    });
+    onKeys((e) => {
+      if (B.locked) { if (e.key === "Enter" && app.querySelector('[data-act="cont"]')) app.querySelector('[data-act="cont"]').click(); return; }
+      if (["1", "2", "3", "4"].includes(e.key)) answer(+e.key - 1);
+      if ((e.key === "r" || e.key === "R") && q.type !== "pick") replay(false);
+    });
+    if (q.type !== "pick") playClip(false);
+  }
+
+  function replayButtons() {
+    const free = Math.max(0, TUNE.freeReplays - B.replays);
+    const label = free ? `🔁 Replay (${free} free)` : `📜 Replay (${S.items.replay} scrolls)`;
+    const canReplay = free > 0 || S.items.replay > 0;
+    return `<button class="small" data-act="replay" ${canReplay ? "" : "disabled"}>${label}</button>
+      <button class="small" data-act="slow" ${S.items.slow ? "" : "disabled"}>🐢 Slow-mo (${S.items.slow})</button>`;
+  }
+  function refreshChrome() {
+    // re-render HUD + tool rows without restarting the clip
+    const hudEl = app.querySelector(".hud"); if (hudEl) { const tmp = document.createElement("div"); tmp.innerHTML = hud(); hudEl.replaceWith(tmp.firstElementChild); }
+    const tools = app.querySelector(".video-tools"); if (tools) tools.innerHTML = replayButtons();
+    const arenaRow = app.querySelector("#battleTools");
+    if (arenaRow) arenaRow.innerHTML = `
+      <button class="small" data-act="fifty" ${S.items.fifty && !B.locked ? "" : "disabled"}>✂️ 50/50 (${S.items.fifty})</button>
+      <button class="small" data-act="shield" ${S.items.shield && !B.shieldUp ? "" : "disabled"}>🛡️ ${B.shieldUp ? "Shield up!" : `Shield (${S.items.shield})`}</button>
+      <button class="small" data-act="potion" ${S.items.potion && S.hp < S.maxHp ? "" : "disabled"}>❤️ Potion (${S.items.potion})</button>`;
+    app.querySelectorAll(".hud [data-act], .video-tools [data-act], #battleTools [data-act]").forEach((el) => {
+      const act = el.dataset.act;
+      el.onclick = () => {
+        if (act === "sound") { S.sound = !S.sound; save(); el.textContent = S.sound ? "🔊" : "🔇"; }
+        else if (act === "book") openBook();
+        else if (act === "replay") replay(false);
+        else if (act === "slow") replay(true);
+        else if (act === "fifty") useFifty();
+        else if (act === "shield") { if (!S.items.shield || B.shieldUp) return; S.items.shield--; B.shieldUp = true; save(); refreshChrome(); }
+        else if (act === "potion") { if (usePotion()) refreshChrome(); }
+      };
+    });
+  }
+
+  function playClip(slow) {
+    const v = app.querySelector("#clip"); if (!v) return;
+    v.playbackRate = slow ? 0.5 : 1; v.currentTime = 0;
+    const p = v.play();
+    if (p && p.catch) p.catch(() => {
+      const tap = app.querySelector("#tap"); if (!tap) return;
+      tap.classList.remove("hidden");
+      tap.onclick = () => { tap.classList.add("hidden"); v.play(); };
+    });
+  }
+  function replay(slow) {
+    if (B.q.type === "pick") return;
+    if (slow) { if (!S.items.slow) return; S.items.slow--; }
+    else if (!B.locked) {
+      if (B.replays >= TUNE.freeReplays) { if (!S.items.replay) return; S.items.replay--; }
+      B.replays++;
+    }
+    save(); playClip(slow); refreshChrome();
+  }
+  function useFifty() {
+    if (!S.items.fifty || B.locked || B.fiftyUsed) return;
+    S.items.fifty--; B.fiftyUsed = true; save();
+    const wrong = shuffle([0, 1, 2, 3].filter((i) => i !== B.q.answer)).slice(0, 2);
+    wrong.forEach((i) => app.querySelectorAll(`[data-act="ans"][data-i="${i}"]`).forEach((el) => { el.classList.add("gone"); el.disabled = true; }));
+    refreshChrome();
+  }
+
+  function floatText(text, cls) {
+    const card = app.querySelector("#foeCard"); if (!card) return;
+    const el = document.createElement("div"); el.className = `float ${cls || ""}`; el.textContent = text;
+    card.appendChild(el); setTimeout(() => el.remove(), 900);
+  }
+
+  function answer(i) {
+    if (B.locked || i < 0 || i > 3) return;
+    const btn = app.querySelector(`[data-act="ans"][data-i="${i}"]`);
+    if (!btn || btn.disabled) return;
+    B.locked = true; B.fiftyUsed = false;
+    const q = B.q, ok = i === q.answer;
+    S.answered++;
+    const statKey = q.type === "sentence" ? "sentStats" : "wordStats";
+    const st = (S[statKey][q.target.id] = S[statKey][q.target.id] || { c: 0, m: 0 });
+    app.querySelectorAll('[data-act="ans"]').forEach((b) => (b.disabled = true));
+    app.querySelector(`[data-act="ans"][data-i="${q.answer}"]`).classList.add("right");
+    const sprite = app.querySelector("#foeSprite");
+
+    if (ok) {
+      st.c++; S.correct++; S.streak++; S.bestStreak = Math.max(S.bestStreak, S.streak);
+      const crit = S.streak % TUNE.comboEvery === 0;
+      const dmg = crit ? 2 : 1;
+      B.hp -= dmg;
+      sprite.className = "foe-sprite hit"; floatText(crit ? `CRIT -${dmg}` : `-${dmg}`, crit ? "crit" : "");
+      beep(crit ? "crit" : "hit");
+      const bar = app.querySelector(".foe-card .hp-bar"); if (bar) bar.outerHTML = hpBar(B.hp, B.maxHp, true);
+      save();
+      if (B.hp <= 0) { setTimeout(() => { sprite.className = "foe-sprite dead"; }, 350); setTimeout(winBattle, 1100); }
+      else setTimeout(nextQuestion, 850);
+      return;
+    }
+
+    // wrong answer
+    st.m++; S.streak = 0;
+    btn.classList.add("wrong");
+    let hurtMsg;
+    if (B.shieldUp) { B.shieldUp = false; hurtMsg = "Your shield blocked the hit!"; floatText("BLOCK", ""); }
+    else {
+      S.hp -= B.dmg;
+      if (S.mode === "practice" && S.hp < 1) S.hp = 1;
+      hurtMsg = `${esc(B.def.name)} hits you for ${B.dmg}!`;
+      sprite.className = "foe-sprite lunge"; beep("hurt");
+      document.body.classList.remove("flash-bad"); void document.body.offsetWidth; document.body.classList.add("flash-bad");
+    }
+    save();
+    const correctText = q.type === "sentence"
+      ? `The answer was: <b style="font-family:var(--sans);font-size:16px;display:inline">${esc(q.target.en)}</b><br><span class="muted">Gloss: ${esc(q.target.gloss)}</span>`
+      : `That sign is <b style="font-family:var(--sans);font-size:16px;display:inline">${esc(q.target.en)}</b> <span class="muted">(${esc(q.target.gloss)})</span>`;
+    const dead = S.hp <= 0;
+    app.querySelector("#fb").innerHTML = `<div class="panel feedback bad"><b>${hurtMsg}</b>${correctText}
+      <div class="row" style="margin-top:10px">${q.type !== "pick" ? `<button class="small" data-act="again">👀 Watch it again</button>` : ""}
+      <button class="small primary" data-act="cont">${dead ? "..." : "Continue ⏎"}</button></div></div>`;
+    refreshChrome();
+    const again = app.querySelector('[data-act="again"]'); if (again) again.onclick = () => playClip(false);
+    app.querySelector('[data-act="cont"]').onclick = () => (dead ? gameOver() : nextQuestion());
+    setTimeout(() => { if (sprite) sprite.className = "foe-sprite idle"; }, 500);
+    if (q.type !== "pick") setTimeout(() => playClip(false), 400); // show the clip again right away, now that they know the answer
+  }
+
+  function winBattle() {
+    const kind = B.kind;
+    S.pending = null;
+    if (kind === "final") return victory();
+    let gold, loot = [], extra = "";
+    if (kind === "foe") { gold = 8 + rand(5); if (Math.random() < 0.3) loot.push(giveRandomItem()); }
+    else if (kind === "elite") { gold = 20 + rand(6); loot.push(giveRandomItem()); }
+    else { gold = 30; loot.push(giveRandomItem(), giveRandomItem()); S.hp = Math.min(S.maxHp, S.hp + 5); extra = "You feel stronger: +5 HP."; }
+    S.gold += gold; save(); beep(kind === "boss" ? "win" : "coin");
+    const isBoss = kind === "boss";
+    app.innerHTML = `${hud()}<div class="room panel">
+      <h2>${isBoss ? "Floor cleared!" : "Victory!"}</h2>
+      <p>You defeated <b>${esc(B.def.name)}</b>.</p>
+      <p>🪙 +${gold} gold${loot.map((k) => ` · ${ITEMS[k].icon} ${esc(ITEMS[k].name)}`).join("")}</p>
+      ${extra ? `<p class="muted">${extra}</p>` : ""}
+      <button class="primary" data-act="next">${isBoss ? "Take the stairs down" : "Back to the map"}</button></div>`;
+    const next = () => {
+      if (isBoss) {
+        S.floor++; S.row = -1; S.map = genMap(S.floor); S.recent = [];
+        S.hp = Math.min(S.maxHp, S.hp + TUNE.floorHeal); save(); renderFloorIntro();
+      } else renderMap();
+    };
+    bind({ next });
+    onKeys((e) => { if (e.key === "Enter") next(); });
+  }
+
+  /* ---------------- End screens ---------------- */
+  function accuracy() { return S.answered ? Math.round((S.correct / S.answered) * 100) : 0; }
+  function missedList() {
+    const words = WORDS.filter((w) => S.wordStats[w.id] && S.wordStats[w.id].m > 0)
+      .sort((a, b) => S.wordStats[b.id].m - S.wordStats[a.id].m);
+    const sents = SENTENCES.filter((s) => S.sentStats[s.id] && S.sentStats[s.id].m > 0);
+    return { words, sents };
+  }
+  function reportHtml() {
+    const { words, sents } = missedList();
+    const list = words.length || sents.length ? `
+      <h3 style="margin-top:18px">SIGNS TO REVIEW (click ▶ to watch)</h3>
+      <div class="word-list">${words.map((w) => `<div class="word-row missed"><div>${esc(w.en)}<small>${esc(w.gloss)} · missed ${S.wordStats[w.id].m}×</small></div>
+        <button class="small" data-act="watch" data-clip="${wordClip(w)}" data-title="${esc(w.en)}">▶</button></div>`).join("")}
+      ${sents.map((s) => `<div class="word-row missed" style="grid-column:1/-1"><div>${esc(s.en)}<small>${esc(s.gloss)}</small></div>
+        <button class="small" data-act="watch" data-clip="${sentClip(s)}" data-title="${esc(s.en)}">▶</button></div>`).join("")}</div>`
+      : `<p class="pixel" style="color:var(--good);font-size:12px;margin-top:18px">PERFECT RUN. NO MISSED SIGNS!</p>`;
+    return `<div class="big-stats">
+        <div><b>${accuracy()}%</b><span>accuracy</span></div>
+        <div><b>${S.correct}/${S.answered}</b><span>signs correct</span></div>
+        <div><b>${S.bestStreak}</b><span>best streak</span></div>
+        <div><b>${fmtTime(S.elapsed)}</b><span>time</span></div>
+      </div>${list}`;
+  }
+  function bindWatch() {
+    app.querySelectorAll('[data-act="watch"]').forEach((el) => (el.onclick = () => openClip(el.dataset.clip, el.dataset.title)));
+  }
+  function gameOver() {
+    tick(); S.finished = true; save(); beep("lose");
+    const f = FLOORS[S.floor];
+    app.innerHTML = `<div class="room panel" style="max-width:900px">
+      <h1 style="color:var(--bad)">You were defeated</h1>
+      <p>${esc(S.name)} fell on <b>${esc(f.title)}: ${esc(f.name)}</b>. Study the signs below and try again. Every run gets easier.</p>
+      ${reportHtml()}
+      <div class="row" style="justify-content:center;margin-top:20px"><button class="primary" data-act="again">Try again</button></div></div>`;
+    bind({ again: () => { clearSave(); renderTitle(); } });
+    bindWatch(); onKeys(null);
+  }
+  function victory() {
+    tick(); S.finished = true; S.won = true; save(); beep("win");
+    const now = new Date();
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const acc = accuracy();
+    const code = window.ASLDungeonCode(S.name, acc, date);
+    app.innerHTML = `<div class="room panel" style="max-width:900px">
+      <div class="art">${Sprites.svg("hero", null, 110)}</div>
+      <h1>VICTORY!</h1>
+      <p><b>${esc(S.name)}</b> defeated the Midterm Dragon${S.mode === "practice" ? " in practice mode" : ""}.</p>
+      ${S.mode === "practice" ? `<p class="muted">Practice runs don't earn a victory code. Beat it in Adventure mode to get one.</p>`
+        : `<p class="muted">Victory code (turn this in with your name, accuracy and date):</p>
+           <div class="code-box">${code}</div>
+           <p class="muted">${esc(S.name)} · ${acc}% · ${date}</p>`}
+      ${reportHtml()}
+      <div class="row" style="justify-content:center;margin-top:20px"><button data-act="again">Play again</button></div></div>`;
+    bind({ again: () => { clearSave(); renderTitle(); } });
+    bindWatch(); onKeys(null);
+  }
+
+  /* ---------------- Modals: clip viewer + Sign Book ---------------- */
+  function closeModal() { const m = document.querySelector(".modal-back"); if (m) m.remove(); }
+  function openClip(src, title) {
+    const back = document.createElement("div"); back.className = "modal-back";
+    back.innerHTML = `<div class="panel modal"><div class="row"><h2 style="margin:0">${esc(title)}</h2><span class="spacer"></span><button class="small" data-x>✕</button></div>
+      <div class="video-card" style="margin-top:12px"><video src="${src}" muted playsinline autoplay loop></video></div>
+      <div class="row" style="margin-top:10px"><button class="small" data-slow>🐢 Toggle slow-mo</button></div></div>`;
+    back.addEventListener("click", (e) => { if (e.target === back || e.target.hasAttribute("data-x")) back.remove(); });
+    back.querySelector("[data-slow]").onclick = () => { const v = back.querySelector("video"); v.playbackRate = v.playbackRate === 1 ? 0.5 : 1; };
+    document.body.appendChild(back);
+  }
+  function openBook(fromTitle) {
+    let tab = S ? (FLOORS[S.floor].unit || 2) : 2;
+    const back = document.createElement("div"); back.className = "modal-back";
+    const draw = () => {
+      const words = tab === "s" ? [] : WORDS.filter((w) => w.units.includes(tab));
+      const sents = tab === "s" ? SENTENCES : [];
+      const status = (st) => !st ? "" : st.m > st.c ? "missed" : st.c > 0 && st.m === 0 ? "mastered" : "";
+      back.innerHTML = `<div class="panel modal" style="max-width:960px;max-height:90vh;overflow:auto">
+        <div class="row"><h2 style="margin:0">Sign Book</h2><span class="spacer"></span><button class="small" data-x>✕ Close</button></div>
+        <p class="muted" style="margin:6px 0 0">Every sign in the dungeon. Green = you've only gotten it right. Red = you miss it more than you get it.</p>
+        <div class="unit-tabs">${[2, 3, 4].map((u) => `<button class="small ${tab === u ? "selected" : ""}" data-tab="${u}">Unit ${u}</button>`).join("")}
+          <button class="small ${tab === "s" ? "selected" : ""}" data-tab="s">Sentences</button></div>
+        <div class="word-list">${words.map((w) => `<div class="word-row ${S ? status(S.wordStats[w.id]) : ""}"><div>${esc(w.en)}<small>${esc(w.gloss)}</small></div>
+          <button class="small" data-clip="${wordClip(w)}" data-title="${esc(w.en)}">▶</button></div>`).join("")}
+          ${sents.map((s) => `<div class="word-row ${S ? status(S.sentStats[s.id]) : ""}" style="grid-column:1/-1"><div>${esc(s.en)}<small>Unit ${s.units[0]} · ${esc(s.gloss)}</small></div>
+          <button class="small" data-clip="${sentClip(s)}" data-title="${esc(s.en)}">▶</button></div>`).join("")}</div></div>`;
+      back.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab === "s" ? "s" : +b.dataset.tab; draw(); }));
+      back.querySelectorAll("[data-clip]").forEach((b) => (b.onclick = () => openClip(b.dataset.clip, b.dataset.title)));
+    };
+    back.addEventListener("click", (e) => { if (e.target === back || e.target.hasAttribute("data-x")) back.remove(); });
+    draw(); document.body.appendChild(back);
+  }
+
+  /* ---------------- Boot ---------------- */
+  if (window.__noBoot) return;
+  window.addEventListener("beforeunload", save);
+  renderTitle();
+  // test hook (used by automated checks only)
+  window.__dungeon = { get S() { return S; }, get B() { return B; } };
+})();
