@@ -258,3 +258,6 @@ input[type=text]:focus { outline: none; border-color: var(--accent); }
 .map2 .node.avail { animation: pulse 1.2s infinite; }
 .map2 .node:active:not(:disabled) { transform: translate(-50%, calc(-50% + 3px)); }
 @media (max-width: 600px) { .map2 .node { width: 92px; font-size: 8px; } }
+
+.perk { font-family: var(--sans); font-size: 13px; font-style: normal; color: #c9b8ff; display: block; margin-top: 3px; }
+.gear-chip .perk { font-size: 12px; margin-left: 0; }
