@@ -14,6 +14,7 @@
     boss:  { hp: [16, 24, 32], dmg: [2, 3, 3] },
     final: { hp: [60], dmg: [4] },
     baseHit: 1,             // damage per right answer before your weapon's bonus
+    bossRage: 1,            // bosses hit this much harder after every hit that lands on you (rest of that fight)
     // Monsters get tougher if your weapon is better than expected for the floor:
     // +20% HP for each damage point above Common/Rare/Elite/Legendary on Floors 1/2/3/Final.
     expectedWeapon: [1, 2, 3, 4],
@@ -762,6 +763,7 @@
       <p>${esc(B.def.intro)}</p>
       ${B.powers.length ? `<div class="powers"><h3>SPECIAL POWER${B.powers.length > 1 ? "S" : ""} · ${S.mode === "elite" ? "ELITE CHALLENGE: active from the very first question" : "triggers every time you answer wrong"}</h3>${powerList(B.powers)}</div>` : ""}
       <p class="muted">Bosses sign full sentences. Watch the whole clip before you answer.</p>
+      <p class="elite-tag" style="font-size:9px;line-height:1.8">😡 Every hit it lands makes the next one ${TUNE.bossRage} stronger.</p>
       ${S.mode === "elite" ? "" : `<p class="elite-tag" style="font-size:9px;line-height:1.8">Bosses halve your dodge chance.${B.kind === "final" ? " The Dragon ignores Barriers." : ""}</p>`}
       <button class="primary" data-act="fight">Fight!</button></div>`;
     bind({ fight: nextQuestion });
@@ -838,7 +840,7 @@
             <div class="foe-name">${esc(B.def.name)}</div>
             <div class="foe-sprite idle" id="foeSprite">${Sprites.svg(B.def.sprite, B.def.pal, B.kind === "foe" ? 120 : 150)}</div>
             <div class="row" style="justify-content:center">${hpBar(B.hp, B.maxHp, true)}</div>
-            <div class="foe-dmg">Hits for ${B.dmg}</div>
+            <div class="foe-dmg">Hits for ${B.dmg}${B.kind === "boss" || B.kind === "final" ? ` · +${TUNE.bossRage} each hit` : ""}</div>
             <div class="foe-fx" id="foeFx">${fxHtml()}</div>
             ${B.trait ? `<div class="trait" title="${esc(TRAITS[B.trait].desc)}">${TRAITS[B.trait].icon} ${TRAITS[B.trait].name}: ${esc(TRAITS[B.trait].desc)}${B.cursedPerk ? ` <em>(your ${PERK_NAME[B.cursedPerk]} perk is off)</em>` : ""}</div>` : ""}
           </div>
@@ -1026,6 +1028,11 @@
       B.armor -= soaked; S.hp -= taken;
       if (S.mode === "practice" && S.hp < 1) S.hp = 1;
       hurtMsg = `${timedOut ? "Time's up! " : ""}${esc(B.def.name)} hits you for ${B.dmg}!${soaked ? ` Your armor blocks ${soaked}.` : ""}`;
+      if (B.kind === "boss" || B.kind === "final") {
+        B.dmg += TUNE.bossRage;
+        perkMsg += `<div class="power-used">😡 <b>${esc(B.def.name)} grows stronger!</b> Its next hit does ${B.dmg} damage.</div>`;
+        const fd = app.querySelector(".foe-dmg"); if (fd) fd.textContent = `Hits for ${B.dmg} · +${TUNE.bossRage} each hit`;
+      }
       if (P.spiked) {
         B.hp -= P.spiked;
         perkMsg += `<div class="perk">✦ Spiked armor: ${esc(B.def.name)} takes ${P.spiked} damage.</div>`;
