@@ -42,7 +42,7 @@
     },
     {
       unit: 3, title: "Floor 2", name: "Classroom Catacombs", color: "#ffd166",
-      blurb: "Unit 3: School Life. Grades, classes, order, opinions and reasons.",
+      blurb: "Unit 3: days, school subjects, school life, feelings, grade levels and Deaf history.",
       foes: [
         { name: "Pop Quiz Bat",    sprite: "bat",    pal: { g: "#e9c46a" } },
         { name: "Homework Goblin", sprite: "goblin", pal: { g: "#90be6d" } },
