@@ -76,14 +76,14 @@ input[type=text]:focus { outline: none; border-color: var(--accent); }
 .how li { margin: 6px 0; line-height: 1.45; }
 
 /* ---------- HUD ---------- */
-.hud { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px; }
+.hud { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px; }
 .hud .floor-name { font-family: var(--pixel); font-size: 11px; color: var(--floor); }
-.hp-bar { position: relative; height: 18px; background: #0d0b12; border: 3px solid #000; min-width: 160px; }
+.hp-bar { position: relative; height: 18px; background: #0d0b12; border: 3px solid #000; min-width: 130px; }
 .hp-bar > i { position: absolute; inset: 0 auto 0 0; background: var(--good); transition: width .35s; }
 .hp-bar.enemy > i { background: var(--bad); }
 .hp-bar > b { position: absolute; inset: 0; font: 9px/12px var(--pixel); text-align: center; color: #fff; text-shadow: 1px 1px 0 #000; }
 .stat { font-family: var(--pixel); font-size: 11px; display: flex; gap: 6px; align-items: center; }
-.items { display: flex; gap: 6px; }
+.items { display: flex; gap: 4px; }
 .item-chip { font-family: var(--pixel); font-size: 10px; padding: 6px 6px; border: 2px solid var(--line); background: #0d0b12; }
 .item-chip.off { opacity: .35; }
 .icon-btn { padding: 6px 9px; font-size: 10px; }
@@ -204,3 +204,23 @@ input[type=text]:focus { outline: none; border-color: var(--accent); }
   .big-stats { grid-template-columns: 1fr 1fr; }
   .answers { grid-template-columns: 1fr; }
 }
+
+/* ---------- Gear ---------- */
+.gear-chip { font-family: var(--pixel); font-size: 10px; padding: 6px 7px; border: 2px solid var(--tier, var(--line)); color: var(--tier, var(--muted)); background: #0d0b12; white-space: nowrap; }
+.gear-chip small { font-family: var(--sans); font-size: 12px; color: var(--muted); margin-left: 6px; }
+.gear-chip.off { opacity: .4; }
+.gear-card { border-color: var(--tier); box-shadow: 0 6px 0 #000, 0 0 0 1px var(--tier) inset; margin: 12px auto; max-width: 460px; }
+.tier-label { font-family: var(--pixel); font-size: 9px; color: var(--tier); margin-bottom: 6px; }
+.gear-name { font-family: var(--pixel); font-size: 13px; line-height: 1.5; color: var(--tier); margin-bottom: 4px; }
+.equip-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; text-align: left; }
+.equip-row .gear-chip { display: inline-block; white-space: normal; line-height: 1.6; }
+.bag { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.bag-row { display: flex; gap: 8px; align-items: center; background: #0d0b12; border: 2px solid var(--line); padding: 8px; }
+.tier-key { display: flex; gap: 16px; justify-content: center; font-family: var(--pixel); font-size: 9px; margin: 16px 0; flex-wrap: wrap; }
+.foe-dmg { font-family: var(--pixel); font-size: 9px; color: var(--bad); margin-top: 8px; }
+.you-card { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.you-row { display: flex; gap: 10px; align-items: center; font-size: 14px; }
+.armor-pips { display: inline-flex; gap: 4px; }
+.armor-pips i { width: 16px; height: 14px; border: 2px solid #4d96ff; background: transparent; display: inline-block; }
+.armor-pips i.on { background: #4d96ff; }
+@media (max-width: 860px) { .equip-row { grid-template-columns: 1fr; } }

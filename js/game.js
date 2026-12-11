@@ -7,11 +7,13 @@
 
   /* ---------------- Tuning ---------------- */
   const TUNE = {
-    playerHp: 15,
-    foe:   { hp: 5,  dmg: 1 },
-    elite: { hp: 7,  dmg: 2 },
-    boss:  { hp: 10, dmg: 2 },
-    final: { hp: 18, dmg: 2 },
+    playerHp: 20,
+    // Monster HP and damage per floor: [Floor 1, Floor 2, Floor 3]. Monsters hit harder deeper down.
+    foe:   { hp: [8, 12, 16],  dmg: [1, 1, 2] },
+    elite: { hp: [11, 16, 22], dmg: [2, 2, 3] },
+    boss:  { hp: [16, 24, 32], dmg: [2, 3, 3] },
+    final: { hp: [60], dmg: [4] },
+    baseHit: 1,             // damage per right answer before your weapon's bonus
     comboEvery: 3,          // every 3rd correct answer in a row is a critical hit (2 damage)
     freeReplays: 1,         // free replays per question before scrolls are used
     // Countdown clock (seconds), one value per floor: Unit 2, Unit 3, Unit 4, Final.
@@ -29,10 +31,95 @@
     replay: { name: "Replay Scroll",  icon: "📜", desc: "Watch the clip one more time.",      price: 10 },
     slow:   { name: "Slow-Mo Potion", icon: "🐢", desc: "Replay the clip at half speed.",     price: 15 },
     fifty:  { name: "50/50 Charm",    icon: "✂️", desc: "Removes two wrong answers.",          price: 20 },
-    shield: { name: "Shield",         icon: "🛡️", desc: "Blocks the next hit you take.",       price: 25 },
+    shield: { name: "Barrier",        icon: "✨", desc: "Blocks the next hit you take, completely.", price: 25 },
     time:   { name: "Hourglass",      icon: "⏳", desc: "Adds 10 seconds to the clock.",      price: 15 },
     potion: { name: "Health Potion",  icon: "❤️", desc: `Heals ${TUNE.potionHeal} HP.`,        price: 30 },
   };
+
+  /* ---------------- Gear ---------------- */
+  const TIERS = [
+    { key: "common",    name: "Common",    color: "#b5b5c3", price: 30 },
+    { key: "rare",      name: "Rare",      color: "#4d96ff", price: 60 },
+    { key: "elite",     name: "Elite",     color: "#ff4d5e", price: 100 },
+    { key: "legendary", name: "Legendary", color: "#ffd166", price: 160 },
+  ];
+  const GEAR_NAMES = {
+    weapon: [["Wooden Sword", "Rusty Dagger"], ["Steel Sword", "Hunter's Bow"], ["Flame Axe", "Storm Spear"], ["Sunblade", "Dragonslayer"]],
+    armor:  [["Leather Vest", "Padded Hood"], ["Chainmail", "Iron Helm"], ["Knight's Plate", "Tower Shield"], ["Dragonscale Armor", "Golden Aegis"]],
+  };
+  const GEAR_ICON = { weapon: "⚔️", armor: "🛡️" };
+  // Chance of each tier dropping, by floor: [common, rare, elite, legendary]
+  const TIER_ODDS = [[70, 30, 0, 0], [20, 60, 20, 0], [0, 30, 55, 15], [0, 0, 50, 50]];
+  const BAG_MAX = 6;
+  // A weapon adds its power to every hit; armor soaks up that many points of damage each fight.
+  function makeGear(slot, tier, name) {
+    return { slot, tier, power: tier + 1, name: name || pick(GEAR_NAMES[slot][tier]), id: Math.random().toString(36).slice(2, 9) };
+  }
+  function rollTier(bump) {
+    const odds = TIER_ODDS[Math.min(S.floor, TIER_ODDS.length - 1)];
+    let r = Math.random() * 100, t = 0;
+    for (; t < odds.length; t++) { r -= odds[t]; if (r < 0) break; }
+    return Math.min(3, Math.min(t, 3) + (bump || 0));
+  }
+  const gearStat = (g) => (g.slot === "weapon" ? `+${g.power} damage` : `${g.power} armor`);
+  const sellPrice = (g) => Math.floor(TIERS[g.tier].price / 2);
+  function gearTag(g, short) {
+    if (!g) return `<span class="gear-chip off">${short ? "—" : "Nothing equipped"}</span>`;
+    const t = TIERS[g.tier];
+    return `<span class="gear-chip" style="--tier:${t.color}" title="${t.name} ${g.slot}: ${esc(g.name)} (${gearStat(g)})">${GEAR_ICON[g.slot]} ${short ? (g.slot === "weapon" ? "+" + g.power : g.power) : `${esc(g.name)} <small>${t.name} · ${gearStat(g)}</small>`}</span>`;
+  }
+  function ensureGear() {
+    if (!S.gear) S.gear = { weapon: makeGear("weapon", 0, "Wooden Sword"), armor: makeGear("armor", 0, "Leather Vest"), bag: [] };
+  }
+  // Puts new gear in the bag (or sells it if the bag is full). Returns a line of text for the loot screen.
+  function gainGear(g) {
+    if (S.gear.bag.length < BAG_MAX) { S.gear.bag.push(g); return { g, sold: false }; }
+    S.gold += sellPrice(g); return { g, sold: true };
+  }
+  function lootGearHtml(res) {
+    if (!res) return "";
+    const { g, sold } = res; const cur = S.gear[g.slot];
+    const better = !cur || g.power > cur.power;
+    return `<div class="panel gear-card" style="--tier:${TIERS[g.tier].color}">
+      <div class="tier-label">${TIERS[g.tier].name.toUpperCase()} ${g.slot.toUpperCase()}</div>
+      <div class="gear-name">${GEAR_ICON[g.slot]} ${esc(g.name)}</div><div>${gearStat(g)}${cur ? ` <span class="muted">(you have ${gearStat(cur)})</span>` : ""}</div>
+      ${sold ? `<p class="muted">Your bag is full, so you sold it for 🪙 ${sellPrice(g)}.</p>`
+        : `<div class="row" style="justify-content:center;margin-top:10px">
+            <button class="small ${better ? "primary" : ""}" data-act="equipnew" data-id="${g.id}">Equip it</button>
+            <span class="muted" style="font-size:13px">or keep it in your bag (🎒 Gear)</span></div>`}
+    </div>`;
+  }
+  function equipFromBag(id) {
+    const i = S.gear.bag.findIndex((x) => x.id === id); if (i < 0) return false;
+    const g = S.gear.bag[i], old = S.gear[g.slot];
+    S.gear[g.slot] = g; S.gear.bag.splice(i, 1);
+    if (old) S.gear.bag.push(old);
+    save(); return true;
+  }
+  function renderGear(back) {
+    const bag = S.gear.bag;
+    app.innerHTML = `${hud()}<div class="room panel" style="max-width:820px">
+      <h2>🎒 Gear</h2>
+      <p class="muted">Weapons add damage to every right answer. Armor soaks up hits before your HP does, and it refills at the start of every fight.</p>
+      <div class="equip-row">
+        <div class="panel slot"><h3>WEAPON</h3>${gearTag(S.gear.weapon)}</div>
+        <div class="panel slot"><h3>ARMOR</h3>${gearTag(S.gear.armor)}</div>
+      </div>
+      <h3 style="margin-top:16px;text-align:left">BAG (${bag.length}/${BAG_MAX})</h3>
+      ${bag.length ? `<div class="bag">${bag.map((g) => `<div class="bag-row">${gearTag(g)}
+          <span class="spacer"></span>
+          <button class="small" data-act="equip" data-id="${g.id}">Equip</button>
+          <button class="small" data-act="sell" data-id="${g.id}">Sell · 🪙 ${sellPrice(g)}</button></div>`).join("")}</div>`
+        : `<p class="muted" style="text-align:left">Empty. Elites, bosses, treasure and the shop drop gear.</p>`}
+      <div class="tier-key">${TIERS.map((t) => `<span style="color:${t.color}">■ ${t.name}</span>`).join("")}</div>
+      <button class="primary" data-act="back">Done</button></div>`;
+    bind({
+      equip: (el) => { equipFromBag(el.dataset.id); renderGear(back); },
+      sell: (el) => { const i = bag.findIndex((x) => x.id === el.dataset.id); if (i < 0) return; S.gold += sellPrice(bag[i]); bag.splice(i, 1); beep("coin"); save(); renderGear(back); },
+      back: back || renderMap,
+    });
+    onKeys((e) => { if (e.key === "Enter" || e.key === "Escape") (back || renderMap)(); });
+  }
 
   const FLOORS = [
     {
@@ -135,6 +222,7 @@
       v: 1, name, mode, sound: false,
       floor: 0, row: -1, map: genMap(0), bossDone: false,
       hp: TUNE.playerHp, maxHp: TUNE.playerHp, gold: 0,
+      gear: { weapon: makeGear("weapon", 0, "Wooden Sword"), armor: makeGear("armor", 0, "Leather Vest"), bag: [] },
       items: { replay: 2, slow: 1, fifty: 1, shield: 0, time: 1, potion: 1 },
       streak: 0, bestStreak: 0, answered: 0, correct: 0,
       wordStats: {}, sentStats: {}, recent: [],
@@ -231,19 +319,21 @@
   /* ---------------- Rendering: shared ---------------- */
   function hpBar(cur, max, enemy) {
     const pct = Math.max(0, (cur / max) * 100);
-    return `<div class="hp-bar ${enemy ? "enemy" : ""}" style="min-width:${enemy ? 220 : 160}px"><i style="width:${pct}%"></i><b>${Math.max(0, cur)} / ${max}</b></div>`;
+    return `<div class="hp-bar ${enemy ? "enemy" : ""}" style="min-width:${enemy ? 220 : 130}px"><i style="width:${pct}%"></i><b>${Math.max(0, cur)} / ${max}</b></div>`;
   }
   function hud() {
     const f = FLOORS[S.floor];
     const items = Object.keys(ITEMS).map((k) => `<span class="item-chip ${S.items[k] ? "" : "off"}" title="${esc(ITEMS[k].name)}: ${esc(ITEMS[k].desc)}">${ITEMS[k].icon} ${S.items[k]}</span>`).join("");
     return `<div class="panel hud" style="--floor:${f.color}">
-      <span class="floor-name">${esc(f.title)}: ${esc(f.name)}</span>
+      <span class="floor-name" title="${esc(f.title)}: ${esc(f.name)}">${esc(f.title)}</span>
       <span class="stat">HP ${hpBar(S.hp, S.maxHp)}</span>
       <span class="stat">🪙 ${S.gold}</span>
+      <span class="items">${gearTag(S.gear.weapon, true)}${gearTag(S.gear.armor, true)}</span>
       <span class="items">${items}</span>
       <span class="spacer"></span>
       ${S.mode === "practice" ? `<span class="stat muted">PRACTICE</span>` : ""}
       <button class="icon-btn small" data-act="sound" title="Sound on/off">${S.sound ? "🔊" : "🔇"}</button>
+      <button class="icon-btn small" data-act="gear" ${B && B.q ? "disabled title=\"Closed during fights\"" : "title=\"Gear\""}>🎒</button>
       <button class="icon-btn small" data-act="book" ${B && B.q ? "disabled title=\"Closed during fights\"" : "title=\"Sign Book\""}>📖 Signs</button>
     </div>`;
   }
@@ -253,6 +343,7 @@
       el.addEventListener("click", (e) => {
         if (act === "sound") { S.sound = !S.sound; save(); el.textContent = S.sound ? "🔊" : "🔇"; return; }
         if (act === "book") { openBook(); return; }
+        if (act === "gear") { const here = gearReturn; renderGear(here); return; }
         if (map[act]) map[act](el, e);
       });
     });
@@ -281,6 +372,7 @@
             <li>Watch the sign, then pick what it means. <b>Right answers hit the monster.</b> Wrong answers let it hit you.</li>
             <li>Get ${TUNE.comboEvery} right in a row for a <b>critical hit</b> (double damage).</li>
             <li>Three floors, one for each unit (2, 3, 4), then the <b>Midterm Dragon</b>.</li>
+            <li>Collect <b>gear</b>: weapons add damage, armor blocks hits. Tiers go <span style="color:#b5b5c3">Common</span>, <span style="color:#4d96ff">Rare</span>, <span style="color:#ff4d5e">Elite</span>, <span style="color:#ffd166">Legendary</span>.</li>
             <li>Beat the <b>clock</b>: you have 20 seconds on Floor 1, and less time on every floor after that. Run out and the monster hits you.</li>
             <li>Keys: <b>1–4</b> to answer, <b>R</b> to replay, <b>Enter</b> to continue.</li>
           </ul>
@@ -314,7 +406,7 @@
         }
         S = newRun(name, mode); save(); renderFloorIntro();
       },
-      continue: () => { S = saved; S.lastTick = Date.now(); for (const k in ITEMS) if (S.items[k] == null) S.items[k] = 0; if (S.pending) startBattle(S.pending); else renderMap(); },
+      continue: () => { S = saved; S.lastTick = Date.now(); for (const k in ITEMS) if (S.items[k] == null) S.items[k] = 0; ensureGear(); if (S.pending) startBattle(S.pending); else renderMap(); },
       study: () => openBook(true),
     });
     const nameEl = app.querySelector("#name");
@@ -338,8 +430,9 @@
   }
 
   /* ---------------- Map ---------------- */
+  let gearReturn = null;
   function renderMap() {
-    stopTimer();
+    stopTimer(); gearReturn = renderMap;
     B = null; save();
     const f = FLOORS[S.floor];
     const rows = S.map.map((row, ri) => `<div class="map-row">${row.map((n, ni) => {
@@ -388,13 +481,16 @@
   }
   function renderTreasure() {
     const gold = 15 + rand(11); S.gold += gold;
-    const k = giveRandomItem(); save(); beep("coin");
+    const k = giveRandomItem();
+    const gearRes = Math.random() < 0.45 ? gainGear(makeGear(pick(["weapon", "armor"]), rollTier())) : null;
+    save(); beep("coin");
     app.innerHTML = `${hud()}<div class="room panel">
       <h2>Treasure!</h2><div class="art">${Sprites.svg("chest", null, 140)}</div>
       <p>You found <b>🪙 ${gold} gold</b> and a <b>${ITEMS[k].icon} ${esc(ITEMS[k].name)}</b>.</p>
       <p class="muted">${esc(ITEMS[k].desc)}</p>
+      ${lootGearHtml(gearRes)}
       <button class="primary" data-act="back">Back to the map</button></div>`;
-    bind({ back: renderMap });
+    bind({ back: renderMap, equipnew: (el) => { if (equipFromBag(el.dataset.id)) { el.textContent = "Equipped!"; el.disabled = true; refreshHud(); } } });
     onKeys((e) => { if (e.key === "Enter") renderMap(); });
   }
   function renderRest() {
@@ -414,9 +510,15 @@
   function renderShop() {
     const stock = Object.keys(ITEMS).map((k) => ({ k, ...ITEMS[k] }));
     stock.push({ k: "maxhp", name: "Heart Crystal", icon: "💎", desc: "+3 max HP (and heals 3).", price: 50 });
+    const wares = ["weapon", "armor"].map((slot) => makeGear(slot, rollTier(S.floor >= 1 ? 1 : 0)));
+    gearReturn = () => draw();
     const draw = () => {
       app.innerHTML = `${hud()}<div class="room panel">
         <h2>The Shop</h2><p class="muted">"Signs aren't free, adventurer. But these help."</p>
+        <div class="shop-grid">${wares.map((g) => `<div class="panel shop-item gear-card" style="--tier:${TIERS[g.tier].color}">
+          <div class="tier-label">${TIERS[g.tier].name.toUpperCase()} ${g.slot.toUpperCase()}</div>
+          <div class="gear-name">${GEAR_ICON[g.slot]} ${esc(g.name)}</div><span>${gearStat(g)} · you have ${S.gear[g.slot] ? gearStat(S.gear[g.slot]) : "nothing"}</span>
+          ${g.sold ? `<button class="small" disabled>Sold</button>` : `<button class="small" data-act="buygear" data-id="${g.id}" ${S.gold < TIERS[g.tier].price || S.gear.bag.length >= BAG_MAX ? "disabled" : ""}>Buy · 🪙 ${TIERS[g.tier].price}${S.gear.bag.length >= BAG_MAX ? " (bag full)" : ""}</button>`}</div>`).join("")}</div>
         <div class="shop-grid">${stock.map((it) => `<div class="panel shop-item">
           <div class="pixel" style="font-size:11px">${it.icon} ${esc(it.name)}</div><span>${esc(it.desc)}</span>
           <button class="small" data-act="buy" data-k="${it.k}" ${S.gold < it.price ? "disabled" : ""}>Buy · 🪙 ${it.price}</button></div>`).join("")}</div>
@@ -428,6 +530,10 @@
           if (it.k === "maxhp") { S.maxHp += 3; S.hp = Math.min(S.maxHp, S.hp + 3); } else S.items[it.k]++;
           beep("coin"); save(); draw();
         },
+        buygear: (el) => {
+          const g = wares.find((x) => x.id === el.dataset.id); if (!g || g.sold || S.gold < TIERS[g.tier].price || S.gear.bag.length >= BAG_MAX) return;
+          S.gold -= TIERS[g.tier].price; g.sold = true; S.gear.bag.push(g); equipFromBag(g.id); beep("coin"); save(); draw();
+        },
         back: renderMap,
       });
     };
@@ -438,9 +544,10 @@
   function startBattle(kind) {
     const f = FLOORS[S.floor];
     const def = kind === "foe" ? pick(f.foes) : kind === "elite" ? f.elite : f.boss;
-    const t = TUNE[kind];
+    const t = TUNE[kind], fi = (arr) => arr[Math.min(S.floor, arr.length - 1)];
     S.pending = kind; save();
-    B = { kind, def, hp: t.hp, maxHp: t.hp, dmg: t.dmg, q: null, locked: false, replays: 0, shieldUp: false };
+    const armor = S.gear.armor ? S.gear.armor.power : 0;
+    B = { kind, def, hp: fi(t.hp), maxHp: fi(t.hp), dmg: fi(t.dmg), armor, armorMax: armor, q: null, locked: false, replays: 0, shieldUp: false };
     if (kind === "boss" || kind === "final") renderBossIntro(); else nextQuestion();
   }
   function renderBossIntro() {
@@ -520,7 +627,9 @@
             <div class="foe-name">${esc(B.def.name)}</div>
             <div class="foe-sprite idle" id="foeSprite">${Sprites.svg(B.def.sprite, B.def.pal, B.kind === "foe" ? 120 : 150)}</div>
             <div class="row" style="justify-content:center">${hpBar(B.hp, B.maxHp, true)}</div>
+            <div class="foe-dmg">Hits for ${B.dmg}</div>
           </div>
+          <div class="panel you-card" id="youCard">${youHtml()}</div>
           <div class="combo">${combo}</div>
           <div class="row" id="battleTools">${toolsHtml()}</div>
           <div id="fb"></div>
@@ -551,9 +660,16 @@
     drawTimer();
   }
 
+  function youHtml() {
+    const w = S.gear.weapon, a = S.gear.armor;
+    const hit = TUNE.baseHit + (w ? w.power : 0);
+    const pips = Array.from({ length: B.armorMax }, (_, i) => `<i class="${i < B.armor ? "on" : ""}"></i>`).join("");
+    return `<div class="you-row">${gearTag(w, true)} <span>hits for <b>${hit}</b></span></div>
+      <div class="you-row">${gearTag(a, true)} <span class="armor-pips" title="Armor left this fight">${pips || "no armor"}</span></div>`;
+  }
   function toolsHtml() {
     return `<button class="small" data-act="fifty" ${S.items.fifty && !B.locked ? "" : "disabled"}>✂️ 50/50 (${S.items.fifty})</button>
-      <button class="small" data-act="shield" ${S.items.shield && !B.shieldUp ? "" : "disabled"}>🛡️ ${B.shieldUp ? "Shield up!" : `Shield (${S.items.shield})`}</button>
+      <button class="small" data-act="shield" ${S.items.shield && !B.shieldUp ? "" : "disabled"}>✨ ${B.shieldUp ? "Barrier up!" : `Barrier (${S.items.shield})`}</button>
       ${B.clock ? `<button class="small" data-act="time" ${S.items.time && !B.locked ? "" : "disabled"}>⏳ +${TUNE.hourglassSeconds}s (${S.items.time || 0})</button>` : ""}
       <button class="small" data-act="potion" ${S.items.potion && S.hp < S.maxHp ? "" : "disabled"}>❤️ Potion (${S.items.potion})</button>`;
   }
@@ -575,6 +691,7 @@
       el.onclick = () => {
         if (act === "sound") { S.sound = !S.sound; save(); el.textContent = S.sound ? "🔊" : "🔇"; }
         else if (act === "book") openBook();
+        else if (act === "gear") renderGear(gearReturn);
         else if (act === "replay") replay(false);
         else if (act === "slow") replay(true);
         else if (act === "fifty") useFifty();
@@ -639,7 +756,8 @@
     if (ok) {
       st.c++; S.correct++; S.streak++; S.bestStreak = Math.max(S.bestStreak, S.streak);
       const crit = S.streak % TUNE.comboEvery === 0;
-      const dmg = crit ? 2 : 1;
+      const hit = TUNE.baseHit + (S.gear.weapon ? S.gear.weapon.power : 0);
+      const dmg = crit ? hit * 2 : hit;
       B.hp -= dmg;
       sprite.className = "foe-sprite hit"; floatText(crit ? `CRIT -${dmg}` : `-${dmg}`, crit ? "crit" : "");
       beep(crit ? "crit" : "hit");
@@ -655,11 +773,13 @@
     if (btn) btn.classList.add("wrong");
     const timer = app.querySelector("#timer"); if (timer && timedOut) timer.classList.add("out");
     let hurtMsg;
-    if (B.shieldUp) { B.shieldUp = false; hurtMsg = `${timedOut ? "Time's up! " : ""}Your shield blocked the hit!`; floatText("BLOCK", ""); }
+    if (B.shieldUp) { B.shieldUp = false; hurtMsg = `${timedOut ? "Time's up! " : ""}Your barrier blocked the hit!`; floatText("BLOCK", ""); }
     else {
-      S.hp -= B.dmg;
+      const soaked = Math.min(B.armor, B.dmg), taken = B.dmg - soaked;
+      B.armor -= soaked; S.hp -= taken;
       if (S.mode === "practice" && S.hp < 1) S.hp = 1;
-      hurtMsg = `${timedOut ? "Time's up! " : ""}${esc(B.def.name)} hits you for ${B.dmg}!`;
+      hurtMsg = `${timedOut ? "Time's up! " : ""}${esc(B.def.name)} hits you for ${B.dmg}!${soaked ? ` Your armor blocks ${soaked}.` : ""}`;
+      const yc = app.querySelector("#youCard"); if (yc) yc.innerHTML = youHtml();
       sprite.className = "foe-sprite lunge"; beep("hurt");
       document.body.classList.remove("flash-bad"); void document.body.offsetWidth; document.body.classList.add("flash-bad");
     }
@@ -680,12 +800,12 @@
 
   function winBattle() {
     const kind = B.kind;
-    S.pending = null;
+    S.pending = null; B.q = null; stopTimer();
     if (kind === "final") return victory();
-    let gold, loot = [], extra = "";
-    if (kind === "foe") { gold = 8 + rand(5); if (Math.random() < 0.3) loot.push(giveRandomItem()); }
-    else if (kind === "elite") { gold = 20 + rand(6); loot.push(giveRandomItem()); }
-    else { gold = 30; loot.push(giveRandomItem(), giveRandomItem()); S.hp = Math.min(S.maxHp, S.hp + 5); extra = "You feel stronger: +5 HP."; }
+    let gold, loot = [], extra = "", gearRes = null;
+    if (kind === "foe") { gold = 8 + rand(5); if (Math.random() < 0.3) loot.push(giveRandomItem()); if (Math.random() < 0.25) gearRes = gainGear(makeGear(pick(["weapon", "armor"]), rollTier())); }
+    else if (kind === "elite") { gold = 20 + rand(6); loot.push(giveRandomItem()); gearRes = gainGear(makeGear(pick(["weapon", "armor"]), rollTier())); }
+    else { gold = 30; loot.push(giveRandomItem(), giveRandomItem()); S.hp = Math.min(S.maxHp, S.hp + 5); extra = "You feel stronger: +5 HP."; gearRes = gainGear(makeGear(pick(["weapon", "armor"]), rollTier(1))); }
     S.gold += gold; save(); beep(kind === "boss" ? "win" : "coin");
     const isBoss = kind === "boss";
     app.innerHTML = `${hud()}<div class="room panel">
@@ -693,6 +813,7 @@
       <p>You defeated <b>${esc(B.def.name)}</b>.</p>
       <p>🪙 +${gold} gold${loot.map((k) => ` · ${ITEMS[k].icon} ${esc(ITEMS[k].name)}`).join("")}</p>
       ${extra ? `<p class="muted">${extra}</p>` : ""}
+      ${lootGearHtml(gearRes)}
       <button class="primary" data-act="next">${isBoss ? "Take the stairs down" : "Back to the map"}</button></div>`;
     const next = () => {
       if (isBoss) {
@@ -700,8 +821,17 @@
         S.hp = Math.min(S.maxHp, S.hp + TUNE.floorHeal); save(); renderFloorIntro();
       } else renderMap();
     };
-    bind({ next });
+    gearReturn = next;
+    bind({ next, equipnew: (el) => { if (equipFromBag(el.dataset.id)) { el.textContent = "Equipped!"; el.disabled = true; refreshHud(); } } });
     onKeys((e) => { if (e.key === "Enter") next(); });
+  }
+  function refreshHud() {
+    const hudEl = app.querySelector(".hud"); if (!hudEl) return;
+    const tmp = document.createElement("div"); tmp.innerHTML = hud(); hudEl.replaceWith(tmp.firstElementChild);
+    app.querySelectorAll(".hud [data-act]").forEach((el) => {
+      const act = el.dataset.act;
+      el.onclick = () => { if (act === "sound") { S.sound = !S.sound; save(); el.textContent = S.sound ? "🔊" : "🔇"; } else if (act === "book") openBook(); else if (act === "gear") renderGear(gearReturn); };
+    });
   }
 
   /* ---------------- End screens ---------------- */
