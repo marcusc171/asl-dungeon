@@ -261,3 +261,6 @@ input[type=text]:focus { outline: none; border-color: var(--accent); }
 
 .perk { font-family: var(--sans); font-size: 13px; font-style: normal; color: #c9b8ff; display: block; margin-top: 3px; }
 .gear-chip .perk { font-size: 12px; margin-left: 0; }
+
+.trait { margin-top: 8px; font-size: 13px; color: #ffd6a5; background: #2a1d12; border: 2px solid #b5651d; padding: 6px 8px; text-align: left; }
+.trait em { font-style: normal; color: var(--muted); }

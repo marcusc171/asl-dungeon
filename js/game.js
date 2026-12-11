@@ -14,6 +14,12 @@
     boss:  { hp: [16, 24, 32], dmg: [2, 3, 3] },
     final: { hp: [60], dmg: [4] },
     baseHit: 1,             // damage per right answer before your weapon's bonus
+    // Monsters get tougher if your weapon is better than expected for the floor:
+    // +20% HP for each damage point above Common/Rare/Elite/Legendary on Floors 1/2/3/Final.
+    expectedWeapon: [1, 2, 3, 4],
+    hpPerExtraWeapon: 0.2,
+    // Shop prices go up each floor: Floor 1, 2, 3, Final
+    shopPriceMult: [1, 1.25, 1.5, 1.75],
     comboEvery: 3,          // every 3rd correct answer in a row is a critical hit (2 damage)
     freeReplays: 1,         // free replays per question before scrolls are used
     // Countdown clock (seconds), one value per floor: Unit 2, Unit 3, Unit 4, Final.
@@ -108,6 +114,8 @@
     barrier: () => `Start boss fights with a Barrier up`,
     phoenix: () => `Once per run, survive a knockout with 5 HP`,
   };
+  const PERK_NAME = { quick: "Quick", keen: "Keen", focus: "Focus", greedy: "Greedy", steady: "Steady", breaker: "Breaker", vamp: "Lifesteal",
+    first: "First Strike", slayer: "Slayer", lucky: "Dodge", mend: "Mend", spiked: "Spiked", ward: "Ward", barrier: "Barrier", phoenix: "Phoenix" };
   const ARMOR_ONLY_PERKS = ["lucky", "mend", "spiked", "ward", "barrier", "phoenix"];
   function gearDef(g) { return g && GEAR_LIST[g.slot][g.tier].find((d) => d.name === g.name); }
   function gearPerks(g) { const d = gearDef(g); return d ? d.perks : {}; }
@@ -119,6 +127,8 @@
     add(S.gear.weapon);
     if (S.mode !== "elite") add(S.gear.armor);
     else for (const [k, v] of Object.entries(gearPerks(S.gear.armor))) if (!ARMOR_ONLY_PERKS.includes(k)) out[k] = (out[k] || 0) + v;
+    if (B && B.cursedPerk) delete out[B.cursedPerk];
+    if (B && (B.kind === "boss" || B.kind === "final") && out.lucky) out.lucky = Math.floor(out.lucky / 2); // bosses halve dodge
     return out;
   }
   const GEAR_ICON = { weapon: "⚔️", armor: "🛡️" };
@@ -219,6 +229,16 @@
   function powerList(keys) {
     return keys.map((k) => `<div class="power"><b>${POWERS[k].icon} ${POWERS[k].name}</b><span>${POWERS[k].desc}</span></div>`).join("");
   }
+
+  /* ---------------- Elite traits ----------------
+     Every elite fight rolls one random trait. */
+  const TRAITS = {
+    armored: { name: "Armored", icon: "🪨", desc: "Your first right answer does no damage." },
+    swift:   { name: "Swift",   icon: "💨", desc: "Your clock is 3 seconds shorter this fight." },
+    vicious: { name: "Vicious", icon: "🩸", desc: "Hits for 1 extra damage." },
+    cursed:  { name: "Cursed",  icon: "🕯️", desc: "Turns off one of your gear perks for this fight." },
+  };
+  // Boss counters: every boss halves your dodge chance; the Midterm Dragon also ignores Barriers.
 
   const FLOORS = [
     {
@@ -670,16 +690,22 @@
   function renderShop() {
     const stock = Object.keys(ITEMS).filter((k) => !(S.mode === "elite" && (k === "potion" || k === "shield"))).map((k) => ({ k, ...ITEMS[k] }));
     if (S.mode !== "elite") stock.push({ k: "maxhp", name: "Heart Crystal", icon: "💎", desc: "+3 max HP (and heals 3).", price: 50 });
+    const mult = TUNE.shopPriceMult[Math.min(S.floor, TUNE.shopPriceMult.length - 1)];
+    const cost = (n) => Math.round((n * mult) / 5) * 5;
+    stock.forEach((it) => (it.price = cost(it.price)));
     const wares = ["weapon", "armor"].map((slot) => makeGear(slot, rollTier(S.floor >= 1 ? 1 : 0)));
+    // only one Legendary chance per shop
+    if (wares[0].tier === 3 && wares[1].tier === 3) { const d = pick(wares); Object.assign(d, makeGear(d.slot, 2), { id: d.id }); }
+    wares.forEach((g) => (g.price = cost(TIERS[g.tier].price)));
     gearReturn = () => draw();
     const draw = () => {
       app.innerHTML = `${hud()}<div class="room panel">
-        <h2>The Shop</h2><p class="muted">"Signs aren't free, adventurer. But these help."</p>
+        <h2>The Shop</h2><p class="muted">"Signs aren't free, adventurer. But these help."${mult > 1 ? ` <span class="elite-tag">Prices are up ${Math.round((mult - 1) * 100)}% this deep.</span>` : ""}</p>
         <div class="shop-grid">${wares.map((g) => `<div class="panel shop-item gear-card" style="--tier:${TIERS[g.tier].color}">
           <div class="tier-label">${TIERS[g.tier].name.toUpperCase()} ${g.slot.toUpperCase()}</div>
           <div class="gear-name">${GEAR_ICON[g.slot]} ${esc(g.name)}</div><span>${gearStat(g)} · you have ${S.gear[g.slot] ? gearStat(S.gear[g.slot]) : "nothing"}</span>
           ${perkLines(g).map((x) => `<div class="perk">✦ ${esc(x)}</div>`).join("")}
-          ${g.sold ? `<button class="small" disabled>Sold</button>` : `<button class="small" data-act="buygear" data-id="${g.id}" ${S.gold < TIERS[g.tier].price || S.gear.bag.length >= BAG_MAX ? "disabled" : ""}>Buy · 🪙 ${TIERS[g.tier].price}${S.gear.bag.length >= BAG_MAX ? " (bag full)" : ""}</button>`}</div>`).join("")}</div>
+          ${g.sold ? `<button class="small" disabled>Sold</button>` : `<button class="small" data-act="buygear" data-id="${g.id}" ${S.gold < g.price || S.gear.bag.length >= BAG_MAX ? "disabled" : ""}>Buy · 🪙 ${g.price}${S.gear.bag.length >= BAG_MAX ? " (bag full)" : ""}</button>`}</div>`).join("")}</div>
         <div class="shop-grid">${stock.map((it) => `<div class="panel shop-item">
           <div class="pixel" style="font-size:11px">${it.icon} ${esc(it.name)}</div><span>${esc(it.desc)}</span>
           <button class="small" data-act="buy" data-k="${it.k}" ${S.gold < it.price ? "disabled" : ""}>Buy · 🪙 ${it.price}</button></div>`).join("")}</div>
@@ -692,8 +718,8 @@
           beep("coin"); save(); draw();
         },
         buygear: (el) => {
-          const g = wares.find((x) => x.id === el.dataset.id); if (!g || g.sold || S.gold < TIERS[g.tier].price || S.gear.bag.length >= BAG_MAX) return;
-          S.gold -= TIERS[g.tier].price; g.sold = true; S.gear.bag.push(g); equipFromBag(g.id); beep("coin"); save(); draw();
+          const g = wares.find((x) => x.id === el.dataset.id); if (!g || g.sold || S.gold < g.price || S.gear.bag.length >= BAG_MAX) return;
+          S.gold -= g.price; delete g.price; g.sold = true; S.gear.bag.push(g); equipFromBag(g.id); beep("coin"); save(); draw();
         },
         back: renderMap,
       });
@@ -708,8 +734,20 @@
     const t = TUNE[kind], fi = (arr) => arr[Math.min(S.floor, arr.length - 1)];
     S.pending = kind; save();
     const armor = S.mode === "elite" ? 0 : S.gear.armor ? S.gear.armor.power : 0;
-    B = { kind, def, hp: fi(t.hp), maxHp: fi(t.hp), dmg: fi(t.dmg), armor, armorMax: armor, q: null, locked: false, replays: 0,
-      shieldUp: (kind === "boss" || kind === "final") && !!perks().barrier, firstDone: false, steadyUsed: false, wardUsed: false,
+    // monsters scale with a better-than-expected weapon
+    const wp = S.gear.weapon ? S.gear.weapon.power : 0;
+    const extra = Math.max(0, wp - TUNE.expectedWeapon[Math.min(S.floor, TUNE.expectedWeapon.length - 1)]);
+    const hp = Math.round(fi(t.hp) * (1 + TUNE.hpPerExtraWeapon * extra));
+    // elite trait
+    let trait = null, cursedPerk = null;
+    if (kind === "elite") {
+      const own = Object.keys(perks());
+      trait = pick(Object.keys(TRAITS).filter((k) => k !== "cursed" || own.length));
+      if (trait === "cursed") cursedPerk = pick(own);
+    }
+    B = { kind, def, hp, maxHp: hp, dmg: fi(t.dmg) + (trait === "vicious" ? 1 : 0), armor, armorMax: armor, q: null, locked: false, replays: 0,
+      trait, cursedPerk, armoredUsed: false,
+      shieldUp: kind === "boss" && !!perks().barrier, firstDone: false, steadyUsed: false, wardUsed: false,
       powers: kind === "boss" || kind === "final" ? powersOf() : [], fx: { haste: 0, fog: 0, thorns: 0, ward: 0 } };
     if (kind === "boss" || kind === "final") renderBossIntro(); else nextQuestion();
   }
@@ -721,6 +759,7 @@
       <p>${esc(B.def.intro)}</p>
       ${B.powers.length ? `<div class="powers"><h3>SPECIAL POWER${B.powers.length > 1 ? "S" : ""} · triggers every time you answer wrong</h3>${powerList(B.powers)}</div>` : ""}
       <p class="muted">Bosses sign full sentences. Watch the whole clip before you answer.</p>
+      <p class="elite-tag" style="font-size:9px;line-height:1.8">Bosses halve your dodge chance.${B.kind === "final" ? " The Dragon ignores Barriers." : ""}</p>
       <button class="primary" data-act="fight">Fight!</button></div>`;
     bind({ fight: nextQuestion });
     onKeys((e) => { if (e.key === "Enter") nextQuestion(); });
@@ -731,7 +770,7 @@
   function stopTimer() { if (timerIv) { clearInterval(timerIv); timerIv = null; } }
   function timerSeconds(q) {
     const base = TUNE.timer[Math.min(S.floor, TUNE.timer.length - 1)];
-    return base + (perks().quick || 0) + (q.type === "sentence" ? TUNE.timerSentenceBonus : q.type === "pick" ? TUNE.timerPickBonus : q.type === "spell" ? TUNE.timerSpellBonus : 0);
+    return base + (perks().quick || 0) - (B && B.trait === "swift" ? 3 : 0) + (q.type === "sentence" ? TUNE.timerSentenceBonus : q.type === "pick" ? TUNE.timerPickBonus : q.type === "spell" ? TUNE.timerSpellBonus : 0);
   }
   function drawTimer() {
     const el = app.querySelector("#timer"); if (!el || !B || !B.clock) return;
@@ -798,6 +837,7 @@
             <div class="row" style="justify-content:center">${hpBar(B.hp, B.maxHp, true)}</div>
             <div class="foe-dmg">Hits for ${B.dmg}</div>
             <div class="foe-fx" id="foeFx">${fxHtml()}</div>
+            ${B.trait ? `<div class="trait" title="${esc(TRAITS[B.trait].desc)}">${TRAITS[B.trait].icon} ${TRAITS[B.trait].name}: ${esc(TRAITS[B.trait].desc)}${B.cursedPerk ? ` <em>(your ${PERK_NAME[B.cursedPerk]} perk is off)</em>` : ""}</div>` : ""}
           </div>
           <div class="panel you-card" id="youCard">${youHtml()}</div>
           <div class="combo">${combo}</div>
@@ -848,7 +888,7 @@
   }
   function toolsHtml() {
     return `<button class="small" data-act="fifty" ${S.items.fifty && !B.locked ? "" : "disabled"}>✂️ 50/50 (${S.items.fifty})</button>
-      <button class="small" data-act="shield" ${S.items.shield && !B.shieldUp ? "" : "disabled"}>✨ ${B.shieldUp ? "Barrier up!" : `Barrier (${S.items.shield})`}</button>
+      ${B.kind === "final" ? `<button class="small" disabled title="The Midterm Dragon ignores Barriers">✨ No Barriers vs. the Dragon</button>` : `<button class="small" data-act="shield" ${S.items.shield && !B.shieldUp ? "" : "disabled"}>✨ ${B.shieldUp ? "Barrier up!" : `Barrier (${S.items.shield})`}</button>`}
       ${B.clock ? `<button class="small" data-act="time" ${S.items.time && !B.locked ? "" : "disabled"}>⏳ +${TUNE.hourglassSeconds}s (${S.items.time || 0})</button>` : ""}
       <button class="small" data-act="potion" ${S.items.potion && S.hp < S.maxHp ? "" : "disabled"}>❤️ Potion (${S.items.potion})</button>`;
   }
@@ -942,8 +982,9 @@
       let dmg = crit ? hit * (P.keen ? 3 : 2) : hit;
       const firstStrike = P.first && !B.firstDone; B.firstDone = true;
       if (firstStrike) dmg *= 2;
+      if (B.trait === "armored" && !B.armoredUsed) { B.armoredUsed = true; dmg = 0; }
       B.hp -= dmg;
-      sprite.className = "foe-sprite hit"; floatText(warded ? `WARDED -${dmg}` : crit ? `CRIT -${dmg}` : firstStrike ? `FIRST STRIKE -${dmg}` : `-${dmg}`, crit || firstStrike ? "crit" : "");
+      sprite.className = "foe-sprite hit"; floatText(dmg === 0 ? "🪨 ARMORED" : warded ? `WARDED -${dmg}` : crit ? `CRIT -${dmg}` : firstStrike ? `FIRST STRIKE -${dmg}` : `-${dmg}`, crit || firstStrike ? "crit" : "");
       if (crit && P.vamp && S.hp < S.maxHp) { S.hp = Math.min(S.maxHp, S.hp + P.vamp); refreshHud(); }
       if (P.breaker) { const k = Object.keys(B.fx).find((x) => B.fx[x] > 0 && x !== "thorns"); if (k) { B.fx[k] = 0; floatText(`${POWERS[k].icon} BROKEN`, ""); } }
       let bounced = 0;
