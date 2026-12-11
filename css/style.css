@@ -106,8 +106,8 @@ input[type=text]:focus { outline: none; border-color: var(--accent); }
 /* ---------- Battle ---------- */
 .battle { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; align-items: start; }
 .stage { display: flex; flex-direction: column; gap: 12px; }
-.video-card { background: #000; border: 3px solid var(--line); box-shadow: 0 6px 0 #000; position: relative; aspect-ratio: 4/3; }
-.stage .video-card { height: min(44vh, 400px); align-self: center; max-width: 100%; }
+.video-card { background: #000; border: 3px solid var(--line); box-shadow: 0 6px 0 #000; position: relative; aspect-ratio: 16/9; }
+.stage .video-card { height: min(44vh, 380px); align-self: center; max-width: 100%; }
 .video-card video { width: 100%; height: 100%; display: block; object-fit: contain; background: #000; }
 .video-card .overlay {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
@@ -157,8 +157,8 @@ input[type=text]:focus { outline: none; border-color: var(--accent); }
 .answers button.wrong { background: #3a1420; border-color: var(--bad); }
 .answers button.gone { visibility: hidden; }
 
-.clip-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: min(100%, calc(56vh * 4 / 3)); margin: 0 auto; width: 100%; }
-.clip-tile { padding: 0; position: relative; background: #000; aspect-ratio: 4/3; }
+.clip-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: min(100%, calc(62vh * 16 / 9)); margin: 0 auto; width: 100%; }
+.clip-tile { padding: 0; position: relative; background: #000; aspect-ratio: 16/9; }
 .clip-tile video { width: 100%; height: 100%; display: block; object-fit: contain; pointer-events: none; }
 .clip-tile kbd { position: absolute; left: 6px; top: 6px; font-family: var(--pixel); font-size: 10px; background: #000; padding: 4px 6px; border: 2px solid var(--line); }
 .clip-tile.right { border-color: var(--good); box-shadow: 0 0 0 4px var(--good); }

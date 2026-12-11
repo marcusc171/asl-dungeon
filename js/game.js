@@ -30,7 +30,7 @@
   const FLOORS = [
     {
       unit: 2, title: "Floor 1", name: "Hall of Introductions", color: "#7fb7ff",
-      blurb: "Unit 2: About Me. Names, places, colors, personality and hobbies.",
+      blurb: "Unit 2: greetings, people, questions, actions, personality, feelings, colors and clothes.",
       foes: [
         { name: "Shy Slime",      sprite: "slime",  pal: { g: "#7fb7ff", h: "#d6ecff" } },
         { name: "Name-Tag Bat",   sprite: "bat",    pal: { g: "#9d79d6" } },
