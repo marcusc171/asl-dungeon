@@ -121,6 +121,29 @@
     onKeys((e) => { if (e.key === "Enter" || e.key === "Escape") (back || renderMap)(); });
   }
 
+  /* ---------------- Boss powers ----------------
+     Each boss gets a random power every run (the Midterm Dragon gets two).
+     A power triggers whenever the player gets a question wrong in that boss fight. */
+  const POWERS = {
+    haste:  { name: "Time Warp",     icon: "⏩", desc: "Your clock is 5 seconds shorter for the next 2 questions.", turns: 2 },
+    fog:    { name: "Fog of Signs",  icon: "🌫️", desc: "6 answer choices instead of 4 for the next 2 questions.", turns: 2 },
+    thorns: { name: "Mirror Shell",  icon: "🪞", desc: "Your next hit bounces half its damage back at you.", turns: 1 },
+    ward:   { name: "Crit Ward",     icon: "🧿", desc: "Blocks your next critical hit.", turns: 1 },
+  };
+  const HASTE_SECONDS = 5;
+  function rollBossPowers(mode) {
+    const pool = Object.keys(POWERS).filter((k) => !(mode === "practice" && k === "haste")); // no clock in practice
+    const order = shuffle(pool);
+    const out = [];
+    for (let i = 0; i < 3; i++) out.push([order[i % order.length]]);
+    out.push(shuffle(pool).slice(0, 2)); // final boss
+    return out;
+  }
+  function powersOf() { return (S.bossPowers && S.bossPowers[S.floor]) || []; }
+  function powerList(keys) {
+    return keys.map((k) => `<div class="power"><b>${POWERS[k].icon} ${POWERS[k].name}</b><span>${POWERS[k].desc}</span></div>`).join("");
+  }
+
   const FLOORS = [
     {
       unit: 2, title: "Floor 1", name: "Hall of Introductions", color: "#7fb7ff",
@@ -222,6 +245,7 @@
       v: 1, name, mode, sound: false,
       floor: 0, row: -1, map: genMap(0), bossDone: false,
       hp: TUNE.playerHp, maxHp: TUNE.playerHp, gold: 0,
+      bossPowers: rollBossPowers(mode),
       gear: { weapon: makeGear("weapon", 0, "Wooden Sword"), armor: makeGear("armor", 0, "Leather Vest"), bag: [] },
       items: { replay: 2, slow: 1, fifty: 1, shield: 0, time: 1, potion: 1 },
       streak: 0, bestStreak: 0, answered: 0, correct: 0,
@@ -298,18 +322,20 @@
     return s;
   }
 
-  function buildQuestion() {
-    const kind = B.kind;
+  function buildQuestion(nOpts) {
+    const kind = B.kind, n = nOpts || 4;
     const roll = Math.random();
     const sentenceChance = kind === "final" ? 0.5 : kind === "boss" ? 0.45 : 0;
     const pickChance = kind === "elite" ? 0.35 : kind === "foe" ? 0.15 : 0.2;
     if (roll < sentenceChance && floorSentences().length) {
       const s = pickSentence();
-      const opts = shuffle([s.en, ...s.wrong.slice(0, 3)]);
+      let wrong = s.wrong.slice(0, 3);
+      if (n > 4) wrong = wrong.concat(shuffle(floorSentences().filter((x) => x.id !== s.id).map((x) => x.en)).slice(0, n - 4));
+      const opts = shuffle([s.en, ...wrong]);
       return { type: "sentence", target: s, options: opts, answer: opts.indexOf(s.en), clip: sentClip(s) };
     }
     const w = pickWord();
-    const opts = shuffle([w, ...distractors(w, 3)]);
+    const opts = shuffle([w, ...distractors(w, n - 1)]);
     if (roll < sentenceChance + pickChance) {
       return { type: "pick", target: w, options: opts, answer: opts.indexOf(w) };
     }
@@ -406,7 +432,7 @@
         }
         S = newRun(name, mode); save(); renderFloorIntro();
       },
-      continue: () => { S = saved; S.lastTick = Date.now(); for (const k in ITEMS) if (S.items[k] == null) S.items[k] = 0; ensureGear(); if (S.pending) startBattle(S.pending); else renderMap(); },
+      continue: () => { S = saved; S.lastTick = Date.now(); for (const k in ITEMS) if (S.items[k] == null) S.items[k] = 0; ensureGear(); if (!S.bossPowers) S.bossPowers = rollBossPowers(S.mode); if (S.pending) startBattle(S.pending); else renderMap(); },
       study: () => openBook(true),
     });
     const nameEl = app.querySelector("#name");
@@ -547,7 +573,8 @@
     const t = TUNE[kind], fi = (arr) => arr[Math.min(S.floor, arr.length - 1)];
     S.pending = kind; save();
     const armor = S.gear.armor ? S.gear.armor.power : 0;
-    B = { kind, def, hp: fi(t.hp), maxHp: fi(t.hp), dmg: fi(t.dmg), armor, armorMax: armor, q: null, locked: false, replays: 0, shieldUp: false };
+    B = { kind, def, hp: fi(t.hp), maxHp: fi(t.hp), dmg: fi(t.dmg), armor, armorMax: armor, q: null, locked: false, replays: 0, shieldUp: false,
+      powers: kind === "boss" || kind === "final" ? powersOf() : [], fx: { haste: 0, fog: 0, thorns: 0, ward: 0 } };
     if (kind === "boss" || kind === "final") renderBossIntro(); else nextQuestion();
   }
   function renderBossIntro() {
@@ -556,6 +583,7 @@
       <h3>BOSS</h3><h1 style="color:${f.color}">${esc(B.def.name)}</h1>
       <div class="art">${Sprites.svg(B.def.sprite, B.def.pal, 200)}</div>
       <p>${esc(B.def.intro)}</p>
+      ${B.powers.length ? `<div class="powers"><h3>SPECIAL POWER${B.powers.length > 1 ? "S" : ""} · triggers every time you answer wrong</h3>${powerList(B.powers)}</div>` : ""}
       <p class="muted">Bosses sign full sentences. Watch the whole clip before you answer.</p>
       <button class="primary" data-act="fight">Fight!</button></div>`;
     bind({ fight: nextQuestion });
@@ -596,8 +624,13 @@
 
   function nextQuestion() {
     stopTimer();
-    B.q = buildQuestion(); B.locked = false; B.replays = 0; B.slow = false;
-    B.clock = S.mode === "practice" ? null : { total: timerSeconds(B.q), left: timerSeconds(B.q), started: false };
+    const fogged = B.fx.fog > 0, hasted = B.fx.haste > 0;
+    B.q = buildQuestion(fogged ? 6 : 4); B.locked = false; B.replays = 0; B.slow = false;
+    B.q.fogged = fogged; B.q.hasted = hasted;
+    if (fogged) B.fx.fog--;
+    if (hasted) B.fx.haste--;
+    const secs = Math.max(4, timerSeconds(B.q) - (hasted ? HASTE_SECONDS : 0));
+    B.clock = S.mode === "practice" ? null : { total: secs, left: secs, started: false };
     renderBattle();
   }
 
@@ -607,7 +640,7 @@
     let stage;
     if (q.type === "pick") {
       stage = `<div class="panel prompt">Which clip shows this sign?<big>${esc(q.target.en)}</big></div>
-        <div class="clip-grid">${q.options.map((w, i) => `<button class="clip-tile" data-act="ans" data-i="${i}" aria-label="Clip ${i + 1}">
+        <div class="clip-grid ${q.options.length > 4 ? "six" : ""}">${q.options.map((w, i) => `<button class="clip-tile" data-act="ans" data-i="${i}" aria-label="Clip ${i + 1}">
           <kbd>${i + 1}</kbd><video src="${wordClip(w)}" muted playsinline loop autoplay preload="auto"></video></button>`).join("")}</div>`;
     } else {
       stage = `<div class="video-card"><video id="clip" src="${q.clip}" muted playsinline preload="auto"></video>
@@ -628,6 +661,7 @@
             <div class="foe-sprite idle" id="foeSprite">${Sprites.svg(B.def.sprite, B.def.pal, B.kind === "foe" ? 120 : 150)}</div>
             <div class="row" style="justify-content:center">${hpBar(B.hp, B.maxHp, true)}</div>
             <div class="foe-dmg">Hits for ${B.dmg}</div>
+            <div class="foe-fx" id="foeFx">${fxHtml()}</div>
           </div>
           <div class="panel you-card" id="youCard">${youHtml()}</div>
           <div class="combo">${combo}</div>
@@ -647,7 +681,7 @@
     });
     onKeys((e) => {
       if (B.locked) { if (e.key === "Enter" && app.querySelector('[data-act="cont"]')) app.querySelector('[data-act="cont"]').click(); return; }
-      if (["1", "2", "3", "4"].includes(e.key)) answer(+e.key - 1);
+      if (/^[1-6]$/.test(e.key) && +e.key <= q.options.length) answer(+e.key - 1);
       if ((e.key === "r" || e.key === "R") && q.type !== "pick") replay(false);
     });
     if (q.type !== "pick") {
@@ -660,6 +694,14 @@
     drawTimer();
   }
 
+  function fxHtml() {
+    if (!B.powers.length) return "";
+    const active = Object.keys(B.fx).filter((k) => B.fx[k] > 0);
+    const pending = B.q && (B.q.fogged || B.q.hasted) ? [B.q.fogged && "fog", B.q.hasted && "haste"].filter(Boolean) : [];
+    const shown = [...new Set([...active, ...pending])];
+    return `<span class="fx-label">Powers: ${B.powers.map((k) => POWERS[k].icon).join(" ")}</span>` +
+      shown.map((k) => `<span class="fx-on" title="${esc(POWERS[k].desc)}">${POWERS[k].icon} ${POWERS[k].name}${k === "fog" || k === "haste" ? (B.fx[k] ? ` ×${B.fx[k] + (pending.includes(k) ? 1 : 0)}` : "") : ""}</span>`).join("");
+  }
   function youHtml() {
     const w = S.gear.weapon, a = S.gear.armor;
     const hit = TUNE.baseHit + (w ? w.power : 0);
@@ -724,7 +766,8 @@
   function useFifty() {
     if (!S.items.fifty || B.locked || B.fiftyUsed) return;
     S.items.fifty--; B.fiftyUsed = true; save();
-    const wrong = shuffle([0, 1, 2, 3].filter((i) => i !== B.q.answer)).slice(0, 2);
+    const n = B.q.options.length;
+    const wrong = shuffle([...Array(n).keys()].filter((i) => i !== B.q.answer)).slice(0, n / 2);
     wrong.forEach((i) => app.querySelectorAll(`[data-act="ans"][data-i="${i}"]`).forEach((el) => { el.classList.add("gone"); el.disabled = true; }));
     refreshChrome();
   }
@@ -739,7 +782,7 @@
     if (!B || B.locked) return;
     let btn = null;
     if (!timedOut) {
-      if (i < 0 || i > 3) return;
+      if (i < 0 || i >= B.q.options.length) return;
       btn = app.querySelector(`[data-act="ans"][data-i="${i}"]`);
       if (!btn || btn.disabled) return;
     }
@@ -755,16 +798,29 @@
 
     if (ok) {
       st.c++; S.correct++; S.streak++; S.bestStreak = Math.max(S.bestStreak, S.streak);
-      const crit = S.streak % TUNE.comboEvery === 0;
+      let crit = S.streak % TUNE.comboEvery === 0, warded = false;
+      if (crit && B.fx.ward > 0) { crit = false; warded = true; B.fx.ward = 0; }
       const hit = TUNE.baseHit + (S.gear.weapon ? S.gear.weapon.power : 0);
       const dmg = crit ? hit * 2 : hit;
       B.hp -= dmg;
-      sprite.className = "foe-sprite hit"; floatText(crit ? `CRIT -${dmg}` : `-${dmg}`, crit ? "crit" : "");
+      sprite.className = "foe-sprite hit"; floatText(warded ? `WARDED -${dmg}` : crit ? `CRIT -${dmg}` : `-${dmg}`, crit ? "crit" : "");
+      let bounced = 0;
+      if (B.fx.thorns > 0) {
+        B.fx.thorns = 0;
+        const back = Math.ceil(dmg / 2), soaked = Math.min(B.armor, back);
+        B.armor -= soaked; bounced = back - soaked; S.hp -= bounced;
+        if (S.mode === "practice" && S.hp < 1) S.hp = 1;
+        const yc = app.querySelector("#youCard");
+        if (yc) { yc.innerHTML = youHtml(); const f = document.createElement("div"); f.className = "float bad"; f.textContent = `🪞 -${back}`; yc.style.position = "relative"; yc.appendChild(f); setTimeout(() => f.remove(), 900); }
+        refreshHud();
+      }
+      const fxEl = app.querySelector("#foeFx"); if (fxEl) fxEl.innerHTML = fxHtml();
       beep(crit ? "crit" : "hit");
       const bar = app.querySelector(".foe-card .hp-bar"); if (bar) bar.outerHTML = hpBar(B.hp, B.maxHp, true);
       save();
       if (B.hp <= 0) { setTimeout(() => { sprite.className = "foe-sprite dead"; }, 350); setTimeout(winBattle, 1100); }
-      else setTimeout(nextQuestion, 850);
+      else if (S.hp <= 0) setTimeout(gameOver, 1100);
+      else setTimeout(nextQuestion, bounced || warded ? 1200 : 850);
       return;
     }
 
@@ -783,12 +839,18 @@
       sprite.className = "foe-sprite lunge"; beep("hurt");
       document.body.classList.remove("flash-bad"); void document.body.offsetWidth; document.body.classList.add("flash-bad");
     }
+    let powerMsg = "";
+    for (const k of B.powers) {
+      B.fx[k] = POWERS[k].turns;
+      powerMsg += `<div class="power-used">${POWERS[k].icon} <b>${esc(B.def.name)} uses ${POWERS[k].name}!</b> ${esc(POWERS[k].desc)}</div>`;
+    }
+    if (B.powers.length) { const fxEl = app.querySelector("#foeFx"); if (fxEl) fxEl.innerHTML = fxHtml(); }
     save();
     const correctText = q.type === "sentence"
       ? `The answer was: <b style="font-family:var(--sans);font-size:16px;display:inline">${esc(q.target.en)}</b><br><span class="muted">Gloss: ${esc(q.target.gloss)}</span>`
       : `That sign is <b style="font-family:var(--sans);font-size:16px;display:inline">${esc(q.target.en)}</b> <span class="muted">(${esc(q.target.gloss)})</span>`;
     const dead = S.hp <= 0;
-    app.querySelector("#fb").innerHTML = `<div class="panel feedback bad"><b>${hurtMsg}</b>${correctText}
+    app.querySelector("#fb").innerHTML = `<div class="panel feedback bad"><b>${hurtMsg}</b>${correctText}${powerMsg}
       <div class="row" style="margin-top:10px">${q.type !== "pick" ? `<button class="small" data-act="again">👀 Watch it again</button>` : ""}
       <button class="small primary" data-act="cont">${dead ? "..." : "Continue ⏎"}</button></div></div>`;
     refreshChrome();
