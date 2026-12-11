@@ -299,7 +299,11 @@
       start: () => {
         const name = app.querySelector("#name").value.trim();
         if (name.length < 2) { app.querySelector("#err").textContent = "Type your name first."; app.querySelector("#name").focus(); return; }
-        if (canContinue && !confirm("Start a new run? Your saved run will be erased.")) return;
+        const startBtn = app.querySelector('[data-act="start"]');
+        if (canContinue && !startBtn.dataset.sure) {
+          startBtn.dataset.sure = "1"; startBtn.textContent = "Click again to erase your saved run";
+          return;
+        }
         S = newRun(name, mode); save(); renderFloorIntro();
       },
       continue: () => { S = saved; S.lastTick = Date.now(); if (S.pending) startBattle(S.pending); else renderMap(); },
