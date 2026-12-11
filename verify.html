@@ -19,6 +19,7 @@
       <input type="text" id="a" style="margin:6px 0 12px">
       <label class="pixel" style="font-size:10px">DATE (YYYY-MM-DD)</label>
       <input type="text" id="d" style="margin:6px 0 12px">
+      <label class="pixel" style="font-size:10px;display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="e"> ELITE CHALLENGE RUN</label>
       <label class="pixel" style="font-size:10px">CODE</label>
       <input type="text" id="c" style="margin:6px 0 12px">
       <button class="primary" id="go">Check</button>
@@ -30,7 +31,7 @@
   <script>
     document.getElementById("go").onclick = () => {
       const v = (id) => document.getElementById(id).value.trim();
-      const ok = window.ASLDungeonCode(v("n"), String(parseInt(v("a"), 10)), v("d")) === v("c").toUpperCase();
+      const ok = window.ASLDungeonCode(v("n"), String(parseInt(v("a"), 10)), v("d"), document.getElementById("e").checked) === v("c").toUpperCase();
       const out = document.getElementById("out");
       out.textContent = ok ? "✔ VALID CODE" : "✘ DOES NOT MATCH";
       out.style.color = ok ? "var(--good)" : "var(--bad)";

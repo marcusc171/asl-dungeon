@@ -132,7 +132,7 @@
   };
   const HASTE_SECONDS = 5;
   function rollBossPowers(mode) {
-    const pool = Object.keys(POWERS).filter((k) => !(mode === "practice" && k === "haste")); // no clock in practice
+    const pool = Object.keys(POWERS).filter((k) => !(mode === "practice" && k === "haste") && !(mode === "elite" && k === "thorns")); // no clock in practice; no bounce-back in Elite
     const order = shuffle(pool);
     const out = [];
     for (let i = 0; i < 3; i++) out.push([order[i % order.length]]);
@@ -217,7 +217,7 @@
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
     return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36).toUpperCase().padStart(8, "0").slice(-6);
   }
-  window.ASLDungeonCode = (name, acc, date) => hashCode(`${String(name).trim().toUpperCase()}|${acc}|${date}|${SECRET}`);
+  window.ASLDungeonCode = (name, acc, date, elite) => hashCode(`${String(name).trim().toUpperCase()}|${acc}|${date}${elite ? "|ELITE" : ""}|${SECRET}`);
 
   /* ---------------- Sound (off by default) ---------------- */
   let audioCtx = null;
@@ -244,10 +244,10 @@
     return {
       v: 1, name, mode, sound: false,
       floor: 0, row: -1, map: genMap(0), bossDone: false,
-      hp: TUNE.playerHp, maxHp: TUNE.playerHp, gold: 0,
+      hp: mode === "elite" ? 1 : TUNE.playerHp, maxHp: mode === "elite" ? 1 : TUNE.playerHp, gold: 0,
       bossPowers: rollBossPowers(mode),
       gear: { weapon: makeGear("weapon", 0, "Wooden Sword"), armor: makeGear("armor", 0, "Leather Vest"), bag: [] },
-      items: { replay: 2, slow: 1, fifty: 1, shield: 0, time: 1, potion: 1 },
+      items: mode === "elite" ? { replay: 2, slow: 1, fifty: 1, shield: 0, time: 2, potion: 0 } : { replay: 2, slow: 1, fifty: 1, shield: 0, time: 1, potion: 1 },
       streak: 0, bestStreak: 0, answered: 0, correct: 0,
       wordStats: {}, sentStats: {}, recent: [],
       startedAt: Date.now(), elapsed: 0, lastTick: Date.now(),
@@ -357,7 +357,7 @@
       <span class="items">${gearTag(S.gear.weapon, true)}${gearTag(S.gear.armor, true)}</span>
       <span class="items">${items}</span>
       <span class="spacer"></span>
-      ${S.mode === "practice" ? `<span class="stat muted">PRACTICE</span>` : ""}
+      ${S.mode === "practice" ? `<span class="stat muted">PRACTICE</span>` : S.mode === "elite" ? `<span class="stat elite-tag">ELITE</span>` : ""}
       <button class="icon-btn small" data-act="sound" title="Sound on/off">${S.sound ? "🔊" : "🔇"}</button>
       <button class="icon-btn small" data-act="gear" ${B && B.q ? "disabled title=\"Closed during fights\"" : "title=\"Gear\""}>🎒</button>
       <button class="icon-btn small" data-act="book" ${B && B.q ? "disabled title=\"Closed during fights\"" : "title=\"Sign Book\""}>📖 Signs</button>
@@ -414,6 +414,7 @@
           <div class="mode-pick">
             <button class="selected" data-act="mode" data-mode="normal">ADVENTURE<span>Lose all your HP and the run ends. Beat the dragon for a victory code.</span></button>
             <button data-act="mode" data-mode="practice">PRACTICE<span>No clock and you can't die. No victory code. Good for a first try.</span></button>
+            <button class="elite-mode" data-act="mode" data-mode="elite">ELITE CHALLENGE<span>You have 1 HP for the whole run. One wrong answer (or running out of time) and it's over. No armor, potions or barriers. Earns a special Elite victory code.</span></button>
           </div>
           <div class="row"><button class="primary" data-act="start" style="flex:1">Enter the dungeon</button></div>
           <div class="row" style="margin-top:12px"><button class="small" data-act="study">Study the Sign Book first</button></div>
@@ -502,7 +503,8 @@
 
   /* ---------------- Rooms ---------------- */
   function giveRandomItem() {
-    const k = pick(["replay", "replay", "slow", "slow", "fifty", "shield", "time", "time", "potion"]);
+    const pool = S.mode === "elite" ? ["replay", "replay", "slow", "slow", "fifty", "time", "time"] : ["replay", "replay", "slow", "slow", "fifty", "shield", "time", "time", "potion"];
+    const k = pick(pool);
     S.items[k]++; return k;
   }
   function renderTreasure() {
@@ -524,18 +526,19 @@
       <h2>Campfire</h2><div class="art" style="font-size:90px;line-height:1">🔥</div>
       <p>Take a breather. Choose one:</p>
       <div class="row" style="justify-content:center">
-        <button class="primary" data-act="heal">Rest: heal ${TUNE.restHeal} HP</button>
+        ${S.mode === "elite" ? `<button class="primary" data-act="focus">Focus: +2 ⏳ Hourglasses</button>` : `<button class="primary" data-act="heal">Rest: heal ${TUNE.restHeal} HP</button>`}
         <button data-act="train">Study: +2 📜 Replay Scrolls</button>
       </div>
       <p class="muted">Tip: open the Sign Book (top right) to review signs you've missed.</p></div>`;
     bind({
       heal: () => { S.hp = Math.min(S.maxHp, S.hp + TUNE.restHeal); save(); renderMap(); },
       train: () => { S.items.replay += 2; save(); renderMap(); },
+      focus: () => { S.items.time = (S.items.time || 0) + 2; save(); renderMap(); },
     });
   }
   function renderShop() {
-    const stock = Object.keys(ITEMS).map((k) => ({ k, ...ITEMS[k] }));
-    stock.push({ k: "maxhp", name: "Heart Crystal", icon: "💎", desc: "+3 max HP (and heals 3).", price: 50 });
+    const stock = Object.keys(ITEMS).filter((k) => !(S.mode === "elite" && (k === "potion" || k === "shield"))).map((k) => ({ k, ...ITEMS[k] }));
+    if (S.mode !== "elite") stock.push({ k: "maxhp", name: "Heart Crystal", icon: "💎", desc: "+3 max HP (and heals 3).", price: 50 });
     const wares = ["weapon", "armor"].map((slot) => makeGear(slot, rollTier(S.floor >= 1 ? 1 : 0)));
     gearReturn = () => draw();
     const draw = () => {
@@ -572,7 +575,7 @@
     const def = kind === "foe" ? pick(f.foes) : kind === "elite" ? f.elite : f.boss;
     const t = TUNE[kind], fi = (arr) => arr[Math.min(S.floor, arr.length - 1)];
     S.pending = kind; save();
-    const armor = S.gear.armor ? S.gear.armor.power : 0;
+    const armor = S.mode === "elite" ? 0 : S.gear.armor ? S.gear.armor.power : 0;
     B = { kind, def, hp: fi(t.hp), maxHp: fi(t.hp), dmg: fi(t.dmg), armor, armorMax: armor, q: null, locked: false, replays: 0, shieldUp: false,
       powers: kind === "boss" || kind === "final" ? powersOf() : [], fx: { haste: 0, fog: 0, thorns: 0, ward: 0 } };
     if (kind === "boss" || kind === "final") renderBossIntro(); else nextQuestion();
@@ -707,7 +710,7 @@
     const hit = TUNE.baseHit + (w ? w.power : 0);
     const pips = Array.from({ length: B.armorMax }, (_, i) => `<i class="${i < B.armor ? "on" : ""}"></i>`).join("");
     return `<div class="you-row">${gearTag(w, true)} <span>hits for <b>${hit}</b></span></div>
-      <div class="you-row">${gearTag(a, true)} <span class="armor-pips" title="Armor left this fight">${pips || "no armor"}</span></div>`;
+      <div class="you-row">${gearTag(a, true)} <span class="armor-pips" title="Armor left this fight">${S.mode === "elite" ? "armor is off in Elite" : pips || "no armor"}</span></div>`;
   }
   function toolsHtml() {
     return `<button class="small" data-act="fifty" ${S.items.fifty && !B.locked ? "" : "disabled"}>✂️ 50/50 (${S.items.fifty})</button>
@@ -928,7 +931,7 @@
     const f = FLOORS[S.floor];
     app.innerHTML = `<div class="room panel" style="max-width:900px">
       <h1 style="color:var(--bad)">You were defeated</h1>
-      <p>${esc(S.name)} fell on <b>${esc(f.title)}: ${esc(f.name)}</b>. Study the signs below and try again. Every run gets easier.</p>
+      <p>${esc(S.name)} fell on <b>${esc(f.title)}: ${esc(f.name)}</b>${S.mode === "elite" ? " in Elite Challenge (one wrong answer ends the run)" : ""}. Study the signs below and try again. Every run gets easier.</p>
       ${reportHtml()}
       <div class="row" style="justify-content:center;margin-top:20px"><button class="primary" data-act="again">Try again</button></div></div>`;
     bind({ again: () => { clearSave(); renderTitle(); } });
@@ -939,15 +942,17 @@
     const now = new Date();
     const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const acc = accuracy();
-    const code = window.ASLDungeonCode(S.name, acc, date);
+    const elite = S.mode === "elite";
+    const code = window.ASLDungeonCode(S.name, acc, date, elite);
     app.innerHTML = `<div class="room panel" style="max-width:900px">
       <div class="art">${Sprites.svg("hero", null, 110)}</div>
-      <h1>VICTORY!</h1>
+      <h1>${elite ? "ELITE VICTORY!" : "VICTORY!"}</h1>
+      ${elite ? `<p class="elite-tag" style="font-size:12px">FLAWLESS: beaten with 1 HP</p>` : ""}
       <p><b>${esc(S.name)}</b> defeated the Midterm Dragon${S.mode === "practice" ? " in practice mode" : ""}.</p>
       ${S.mode === "practice" ? `<p class="muted">Practice runs don't earn a victory code. Beat it in Adventure mode to get one.</p>`
         : `<p class="muted">Victory code (turn this in with your name, accuracy and date):</p>
            <div class="code-box">${code}</div>
-           <p class="muted">${esc(S.name)} · ${acc}% · ${date}</p>`}
+           <p class="muted">${esc(S.name)} · ${acc}% · ${date}${elite ? " · ELITE" : ""}</p>`}
       ${reportHtml()}
       <div class="row" style="justify-content:center;margin-top:20px"><button data-act="again">Play again</button></div></div>`;
     bind({ again: () => { clearSave(); renderTitle(); } });

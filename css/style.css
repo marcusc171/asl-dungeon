@@ -237,3 +237,8 @@ input[type=text]:focus { outline: none; border-color: var(--accent); }
 .power-used { margin-top: 8px; padding: 6px 8px; border-left: 4px solid var(--bad); background: #2a1220; font-size: 14px; }
 .power-used b { font-family: var(--pixel); font-size: 10px; display: inline; }
 .clip-grid.six { grid-template-columns: 1fr 1fr 1fr; }
+
+/* ---------- Elite Challenge ---------- */
+.mode-pick .elite-mode { grid-column: 1 / -1; border-color: #7a1f2b; }
+.mode-pick .elite-mode.selected { border-color: var(--bad); background: #3a1420; color: #ffb3ba; }
+.elite-tag { font-family: var(--pixel); font-size: 10px; color: var(--bad); }
