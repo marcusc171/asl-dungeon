@@ -244,3 +244,17 @@ input[type=text]:focus { outline: none; border-color: var(--accent); }
 .elite-tag { font-family: var(--pixel); font-size: 10px; color: var(--bad); }
 
 .spell-tag { font-family: var(--pixel); font-size: 10px; color: var(--accent); text-align: center; }
+
+/* ---------- Branching map ---------- */
+.map2 { position: relative; width: 100%; max-width: 640px; margin: 0 auto; }
+.map2 > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.map2 line { stroke: #4a3f63; stroke-width: 4; stroke-dasharray: 2 8; stroke-linecap: round; }
+.map2 line.open { stroke: var(--accent); stroke-dasharray: none; }
+.map2 line.taken { stroke: var(--good); stroke-dasharray: none; }
+.map2 line.gone { opacity: .25; }
+.map2 .node { position: absolute; transform: translate(-50%, -50%); width: 118px; min-height: 64px; z-index: 1; }
+.map2 .node.boss { width: 190px; }
+.map2 .node.skipped { opacity: .25; }
+.map2 .node.avail { animation: pulse 1.2s infinite; }
+.map2 .node:active:not(:disabled) { transform: translate(-50%, calc(-50% + 3px)); }
+@media (max-width: 600px) { .map2 .node { width: 92px; font-size: 8px; } }

@@ -248,7 +248,7 @@
   function newRun(name, mode) {
     return {
       v: 1, name, mode, sound: false,
-      floor: 0, row: -1, map: genMap(0), bossDone: false,
+      floor: 0, row: -1, pos: -1, map: genMap(0), bossDone: false,
       hp: mode === "elite" ? 1 : TUNE.playerHp, maxHp: mode === "elite" ? 1 : TUNE.playerHp, gold: 0,
       bossPowers: rollBossPowers(mode),
       gear: { weapon: makeGear("weapon", 0, "Wooden Sword"), armor: makeGear("armor", 0, "Leather Vest"), bag: [] },
@@ -271,17 +271,41 @@
   function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
   function tick() { if (!S || S.finished) return; const now = Date.now(); S.elapsed += Math.min(now - (S.lastTick || now), 5 * 60000); S.lastTick = now; }
 
+  /* Map: 3 lanes. Each room connects to 1 or 2 rooms on the next level (never all 3),
+     so the path a student picks closes off other routes. A treasure, shop or campfire
+     is always followed by a fight, so nobody goes two rooms without fighting. */
+  const COMBAT = (t) => t === "fight" || t === "elite";
   function genMap(floorIdx) {
     const f = FLOORS[floorIdx];
-    const node = (type) => ({ type, done: false });
-    if (f.unit === 0) return [["shop", "rest"].map(node)];
-    return [
-      ["fight", "fight"],
+    if (f.unit === 0) return [[{ type: "shop", done: false, lane: 0, next: [] }, { type: "rest", done: false, lane: 2, next: [] }]];
+    const rows = [
+      ["fight", "fight", "fight"],
       shuffle(["fight", "elite", "treasure"]),
       shuffle(["fight", "shop", "fight"]),
       shuffle(["rest", "treasure", "elite"]),
-      shuffle(["fight", "elite"]),
-    ].map((r) => r.map(node));
+      shuffle(["fight", "elite", "rest"]),
+    ].map((r) => r.map((type, lane) => ({ type, done: false, lane, next: [] })));
+    for (let r = 0; r < rows.length - 1; r++) {
+      const taken = new Set(); // "a>b" edges already used, to keep paths from crossing
+      for (const n of rows[r]) {
+        n.next = [n.lane];
+        if (Math.random() < 0.55) {
+          const side = shuffle([-1, 1]).find((d) => n.lane + d >= 0 && n.lane + d <= 2 && !taken.has(`${n.lane + d}>${n.lane}`));
+          if (side !== undefined) { n.next.push(n.lane + side); taken.add(`${n.lane}>${n.lane + side}`); }
+        }
+      }
+    }
+    // no two non-fight rooms in a row
+    const parentsOf = (r, n) => rows[r - 1].filter((p) => p.next.includes(n.lane));
+    for (let r = 1; r < rows.length; r++) {
+      for (const n of rows[r]) {
+        if (COMBAT(n.type) || parentsOf(r, n).every((p) => COMBAT(p.type))) continue;
+        // try to move this room to a spot that comes after fights only; otherwise make it a fight
+        const spot = rows[r].find((m) => m !== n && COMBAT(m.type) && parentsOf(r, m).every((p) => COMBAT(p.type)));
+        if (spot) { [spot.type, n.type] = [n.type, spot.type]; } else n.type = "fight";
+      }
+    }
+    return rows;
   }
 
   /* ---------------- Question building ---------------- */
@@ -480,21 +504,37 @@
     stopTimer(); gearReturn = renderMap;
     B = null; save();
     const f = FLOORS[S.floor];
-    const rows = S.map.map((row, ri) => `<div class="map-row">${row.map((n, ni) => {
+    const RH = 92, nRows = S.map.length + 1, H = nRows * RH;
+    const cur = S.row >= 0 ? S.map[S.row].find((n) => n.done) : null;
+    const canGo = (ri, n) => ri === S.row + 1 && (S.row < 0 || !cur || !cur.next || n.lane === undefined || cur.next.includes(n.lane));
+    const X = (n, i, row) => (n.lane !== undefined ? ((n.lane + 0.5) / 3) * 100 : ((i + 0.5) / row.length) * 100);
+    const Y = (ri) => H - (ri * RH + RH / 2);
+    let lines = "";
+    S.map.forEach((row, ri) => row.forEach((n, i) => {
+      const targets = ri === S.map.length - 1 ? [{ x: 50, y: RH / 2, boss: true }]
+        : (n.next || []).map((l) => { const m = S.map[ri + 1].find((z) => z.lane === l) || S.map[ri + 1][l]; return m && { x: X(m, S.map[ri + 1].indexOf(m), S.map[ri + 1]), y: Y(ri + 1), m }; }).filter(Boolean);
+      for (const t of targets) {
+        const taken = n.done && (t.boss ? false : t.m.done);
+        const open = n.done && ri === S.row && (t.boss || canGo(ri + 1, t.m));
+        lines += `<line x1="${X(n, i, row)}%" y1="${Y(ri)}" x2="${t.x}%" y2="${t.y}" class="${taken ? "taken" : open ? "open" : ri <= S.row ? "gone" : ""}"/>`;
+      }
+    }));
+    const nodes = S.map.map((row, ri) => row.map((n, ni) => {
       const info = NODE_INFO[n.type];
-      const avail = ri === S.row + 1;
-      const cls = n.done ? "done current" : avail ? "avail" : ri <= S.row ? "done" : "locked";
-      return `<button class="node ${cls}" ${avail ? `data-act="node" data-r="${ri}" data-n="${ni}"` : "disabled"}><span class="glyph">${info.glyph}</span>${info.label}</button>`;
-    }).join("")}</div>`);
+      const avail = canGo(ri, n);
+      const cls = n.done ? "done current" : avail ? "avail" : ri <= S.row || (ri === S.row + 1) ? "skipped" : "locked";
+      return `<button class="node ${cls}" style="left:${X(n, ni, row)}%;top:${Y(ri)}px" ${avail ? `data-act="node" data-r="${ri}" data-n="${ni}"` : "disabled"}><span class="glyph">${info.glyph}</span>${info.label}</button>`;
+    }).join("")).join("");
     const bossAvail = S.row === S.map.length - 1;
-    rows.push(`<div class="map-row"><button class="node boss ${bossAvail ? "avail" : "locked"}" ${bossAvail ? 'data-act="boss"' : "disabled"}>
-      <span class="glyph">${NODE_INFO.boss.glyph}</span>${esc(f.boss.name)}</button></div>`);
+    const rows = [`<div class="map2" style="height:${H}px"><svg>${lines}</svg>${nodes}
+      <button class="node boss ${bossAvail ? "avail" : "locked"}" style="left:50%;top:${RH / 2}px" ${bossAvail ? 'data-act="boss"' : "disabled"}>
+      <span class="glyph">${NODE_INFO.boss.glyph}</span>${esc(f.boss.name)}</button></div>`];
     app.innerHTML = `${hud()}
       <div class="panel" style="--floor:${f.color}">
         <div class="row"><h2 style="margin:0">Choose your path</h2><span class="spacer"></span>
           ${S.items.potion && S.hp < S.maxHp ? `<button class="small" data-act="potion">Drink potion (+${TUNE.potionHeal} HP)</button>` : ""}
         </div>
-        <p class="muted" style="margin:6px 0 0">Start at the bottom. Pick one room on each level. Elites are tougher but drop better loot.</p>
+        <p class="muted" style="margin:6px 0 0">Start at the bottom and follow the lines. Each room only leads to the rooms it's connected to, so choose your route carefully. Elites are tougher but drop better loot.</p>
         <div class="map">${rows.join("")}</div>
       </div>`;
     bind({
@@ -902,7 +942,7 @@
       <button class="primary" data-act="next">${isBoss ? "Take the stairs down" : "Back to the map"}</button></div>`;
     const next = () => {
       if (isBoss) {
-        S.floor++; S.row = -1; S.map = genMap(S.floor); S.recent = [];
+        S.floor++; S.row = -1; S.pos = -1; S.map = genMap(S.floor); S.recent = [];
         S.hp = Math.min(S.maxHp, S.hp + TUNE.floorHeal); save(); renderFloorIntro();
       } else renderMap();
     };
@@ -1025,5 +1065,5 @@
   window.addEventListener("beforeunload", save);
   renderTitle();
   // test hook (used by automated checks only)
-  window.__dungeon = { get S() { return S; }, get B() { return B; } };
+  window.__dungeon = { get S() { return S; }, get B() { return B; }, genMap };
 })();
