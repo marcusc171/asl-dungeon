@@ -352,3 +352,19 @@ window.SENTENCES = [
 for (const s of window.SENTENCES) {
   if (!s.gloss) s.gloss = s.signs.map((id) => (window.WORDS.find((w) => w.id === id) || { gloss: id.toUpperCase() }).gloss).join(" ");
 }
+
+/* =====================================================================
+   FINGERSPELLING
+   Words are built from your 26 letter clips (tools/letters/).
+   To add words: put them in this list, then run
+       python3 tools/build-fingerspelling.py
+   Wrong answers are other words from this list that look alike
+   (same first letter or similar length), so students must read the whole word.
+   ===================================================================== */
+window.FINGERSPELL = [
+  "PIZZA", "TIGER", "LEMON", "OCEAN", "ZEBRA", "STORM", "QUEST",
+  "BANANA", "CASTLE", "DRAGON", "GUITAR", "HOCKEY", "JUNGLE", "KITTEN", "MONKEY", "PICKLE",
+  "RABBIT", "WAFFLE", "PUZZLE", "WIZARD", "VIOLIN",
+  "MUSTANG", "MITTENS", "PRETZEL", "BLANKET", "KETCHUP", "SIXTEEN",
+  "SANDWICH", "DINOSAUR", "NOTEBOOK",
+];

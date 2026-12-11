@@ -21,6 +21,9 @@
     timer: [20, 15, 12, 10],
     timerSentenceBonus: 6,  // extra seconds for full-sentence questions
     timerPickBonus: 4,      // extra seconds for "which clip?" questions
+    timerSpellBonus: 2,     // extra seconds for fingerspelling questions
+    // Chance a question is a fingerspelled word, by fight type
+    spellChance: { foe: 0.12, elite: 0.1, boss: 0.08, final: 0.1 },
     hourglassSeconds: 10,
     restHeal: 6,
     floorHeal: 4,
@@ -208,6 +211,8 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const wordClip = (w) => `clips/words/${w.id}.mp4`;
   const sentClip = (s) => `clips/sentences/${s.id}.mp4`;
+  const spellClip = (w) => `clips/fingerspell/${w.toLowerCase()}.mp4`;
+  const SPELL = (window.FINGERSPELL || []).map((w) => ({ id: w.toLowerCase(), en: w.toUpperCase(), gloss: w.toUpperCase().split("").join("-") }));
   const fmtTime = (ms) => { const m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000); return `${m}:${String(s).padStart(2, "0")}`; };
 
   function hashCode(str) { // cyrb53
@@ -249,7 +254,7 @@
       gear: { weapon: makeGear("weapon", 0, "Wooden Sword"), armor: makeGear("armor", 0, "Leather Vest"), bag: [] },
       items: mode === "elite" ? { replay: 2, slow: 1, fifty: 1, shield: 0, time: 2, potion: 0 } : { replay: 2, slow: 1, fifty: 1, shield: 0, time: 1, potion: 1 },
       streak: 0, bestStreak: 0, answered: 0, correct: 0,
-      wordStats: {}, sentStats: {}, recent: [],
+      wordStats: {}, sentStats: {}, spellStats: {}, recent: [],
       startedAt: Date.now(), elapsed: 0, lastTick: Date.now(),
       finished: false, won: false,
     };
@@ -334,9 +339,21 @@
       const opts = shuffle([s.en, ...wrong]);
       return { type: "sentence", target: s, options: opts, answer: opts.indexOf(s.en), clip: sentClip(s) };
     }
+    const spellChance = SPELL.length >= 4 ? TUNE.spellChance[kind] || 0 : 0;
+    if (roll >= sentenceChance && roll < sentenceChance + spellChance) {
+      const pool = SPELL.filter((x) => !S.recent.includes(x.id));
+      const t = weighted(pool, (x) => statWeight(S.spellStats[x.id]));
+      S.recent.push(t.id); if (S.recent.length > 5) S.recent.shift();
+      // look-alike wrong answers: same first letter or similar length
+      const others = shuffle(SPELL.filter((x) => x.id !== t.id))
+        .map((x) => ({ x, score: (x.en[0] === t.en[0] ? 2 : 0) + (Math.abs(x.en.length - t.en.length) <= 1 ? 1 : 0) + Math.random() }))
+        .sort((a, b) => b.score - a.score).slice(0, n - 1).map((o) => o.x.en);
+      const opts = shuffle([t.en, ...others]);
+      return { type: "spell", target: t, options: opts, answer: opts.indexOf(t.en), clip: spellClip(t.en) };
+    }
     const w = pickWord();
     const opts = shuffle([w, ...distractors(w, n - 1)]);
-    if (roll < sentenceChance + pickChance) {
+    if (roll < sentenceChance + spellChance + pickChance) {
       return { type: "pick", target: w, options: opts, answer: opts.indexOf(w) };
     }
     return { type: "sign", target: w, options: opts, answer: opts.indexOf(w), clip: wordClip(w) };
@@ -398,6 +415,7 @@
             <li>Watch the sign, then pick what it means. <b>Right answers hit the monster.</b> Wrong answers let it hit you.</li>
             <li>Get ${TUNE.comboEvery} right in a row for a <b>critical hit</b> (double damage).</li>
             <li>Three floors, one for each unit (2, 3, 4), then the <b>Midterm Dragon</b>.</li>
+            <li>Watch for <b>fingerspelled words</b> on every floor. Read the whole word, not just the first letter.</li>
             <li>Collect <b>gear</b>: weapons add damage, armor blocks hits. Tiers go <span style="color:#b5b5c3">Common</span>, <span style="color:#4d96ff">Rare</span>, <span style="color:#ff4d5e">Elite</span>, <span style="color:#ffd166">Legendary</span>.</li>
             <li>Beat the <b>clock</b>: you have 20 seconds on Floor 1, and less time on every floor after that. Run out and the monster hits you.</li>
             <li>Keys: <b>1–4</b> to answer, <b>R</b> to replay, <b>Enter</b> to continue.</li>
@@ -433,7 +451,7 @@
         }
         S = newRun(name, mode); save(); renderFloorIntro();
       },
-      continue: () => { S = saved; S.lastTick = Date.now(); for (const k in ITEMS) if (S.items[k] == null) S.items[k] = 0; ensureGear(); if (!S.bossPowers) S.bossPowers = rollBossPowers(S.mode); if (S.pending) startBattle(S.pending); else renderMap(); },
+      continue: () => { S = saved; S.lastTick = Date.now(); for (const k in ITEMS) if (S.items[k] == null) S.items[k] = 0; ensureGear(); if (!S.spellStats) S.spellStats = {}; if (!S.bossPowers) S.bossPowers = rollBossPowers(S.mode); if (S.pending) startBattle(S.pending); else renderMap(); },
       study: () => openBook(true),
     });
     const nameEl = app.querySelector("#name");
@@ -598,7 +616,7 @@
   function stopTimer() { if (timerIv) { clearInterval(timerIv); timerIv = null; } }
   function timerSeconds(q) {
     const base = TUNE.timer[Math.min(S.floor, TUNE.timer.length - 1)];
-    return base + (q.type === "sentence" ? TUNE.timerSentenceBonus : q.type === "pick" ? TUNE.timerPickBonus : 0);
+    return base + (q.type === "sentence" ? TUNE.timerSentenceBonus : q.type === "pick" ? TUNE.timerPickBonus : q.type === "spell" ? TUNE.timerSpellBonus : 0);
   }
   function drawTimer() {
     const el = app.querySelector("#timer"); if (!el || !B || !B.clock) return;
@@ -646,12 +664,12 @@
         <div class="clip-grid ${q.options.length > 4 ? "six" : ""}">${q.options.map((w, i) => `<button class="clip-tile" data-act="ans" data-i="${i}" aria-label="Clip ${i + 1}">
           <kbd>${i + 1}</kbd><video src="${wordClip(w)}" muted playsinline loop autoplay preload="auto"></video></button>`).join("")}</div>`;
     } else {
-      stage = `<div class="video-card"><video id="clip" src="${q.clip}" muted playsinline preload="auto"></video>
+      stage = `${q.type === "spell" ? `<div class="spell-tag">✋ FINGERSPELLING · read the whole word</div>` : ""}<div class="video-card"><video id="clip" src="${q.clip}" muted playsinline preload="auto"></video>
           <div class="overlay hidden" id="tap">▶ TAP TO PLAY</div></div>
         <div class="video-tools">${replayButtons()}</div>`;
     }
     const answers = q.type === "pick" ? "" : `<div class="answers ${q.type === "sentence" ? "sentences" : ""}">${q.options.map((o, i) =>
-      `<button data-act="ans" data-i="${i}"><kbd>${i + 1}</kbd>${esc(q.type === "sentence" ? o : o.en)}</button>`).join("")}</div>`;
+      `<button data-act="ans" data-i="${i}"><kbd>${i + 1}</kbd>${esc(typeof o === "string" ? o : o.en)}</button>`).join("")}</div>`;
     const combo = S.streak > 0 ? `🔥 Streak ${S.streak}${(S.streak + 1) % TUNE.comboEvery === 0 ? " · next hit is a CRIT!" : ""}` : "";
 
     app.innerHTML = `${hud()}
@@ -793,7 +811,7 @@
     B.locked = true; B.fiftyUsed = false;
     const q = B.q, ok = !timedOut && i === q.answer;
     S.answered++;
-    const statKey = q.type === "sentence" ? "sentStats" : "wordStats";
+    const statKey = q.type === "sentence" ? "sentStats" : q.type === "spell" ? "spellStats" : "wordStats";
     const st = (S[statKey][q.target.id] = S[statKey][q.target.id] || { c: 0, m: 0 });
     app.querySelectorAll('[data-act="ans"]').forEach((b) => (b.disabled = true));
     app.querySelector(`[data-act="ans"][data-i="${q.answer}"]`).classList.add("right");
@@ -849,7 +867,9 @@
     }
     if (B.powers.length) { const fxEl = app.querySelector("#foeFx"); if (fxEl) fxEl.innerHTML = fxHtml(); }
     save();
-    const correctText = q.type === "sentence"
+    const correctText = q.type === "spell"
+      ? `That word is <b style="font-family:var(--sans);font-size:16px;display:inline">${esc(q.target.en)}</b> <span class="muted">(${esc(q.target.gloss)})</span>`
+      : q.type === "sentence"
       ? `The answer was: <b style="font-family:var(--sans);font-size:16px;display:inline">${esc(q.target.en)}</b><br><span class="muted">Gloss: ${esc(q.target.gloss)}</span>`
       : `That sign is <b style="font-family:var(--sans);font-size:16px;display:inline">${esc(q.target.en)}</b> <span class="muted">(${esc(q.target.gloss)})</span>`;
     const dead = S.hp <= 0;
@@ -905,14 +925,17 @@
     const words = WORDS.filter((w) => S.wordStats[w.id] && S.wordStats[w.id].m > 0)
       .sort((a, b) => S.wordStats[b.id].m - S.wordStats[a.id].m);
     const sents = SENTENCES.filter((s) => S.sentStats[s.id] && S.sentStats[s.id].m > 0);
-    return { words, sents };
+    const spells = SPELL.filter((x) => S.spellStats && S.spellStats[x.id] && S.spellStats[x.id].m > 0);
+    return { words, sents, spells };
   }
   function reportHtml() {
-    const { words, sents } = missedList();
-    const list = words.length || sents.length ? `
+    const { words, sents, spells } = missedList();
+    const list = words.length || sents.length || spells.length ? `
       <h3 style="margin-top:18px">SIGNS TO REVIEW (click ▶ to watch)</h3>
       <div class="word-list">${words.map((w) => `<div class="word-row missed"><div>${esc(w.en)}<small>${esc(w.gloss)} · missed ${S.wordStats[w.id].m}×</small></div>
         <button class="small" data-act="watch" data-clip="${wordClip(w)}" data-title="${esc(w.en)}">▶</button></div>`).join("")}
+      ${spells.map((x) => `<div class="word-row missed"><div>✋ ${esc(x.en)}<small>fingerspelled · missed ${S.spellStats[x.id].m}×</small></div>
+        <button class="small" data-act="watch" data-clip="${spellClip(x.en)}" data-title="${esc(x.en)}">▶</button></div>`).join("")}
       ${sents.map((s) => `<div class="word-row missed" style="grid-column:1/-1"><div>${esc(s.en)}<small>${esc(s.gloss)}</small></div>
         <button class="small" data-act="watch" data-clip="${sentClip(s)}" data-title="${esc(s.en)}">▶</button></div>`).join("")}</div>`
       : `<p class="pixel" style="color:var(--good);font-size:12px;margin-top:18px">PERFECT RUN. NO MISSED SIGNS!</p>`;
@@ -974,19 +997,23 @@
     let tab = S ? (FLOORS[S.floor].unit || 2) : 2;
     const back = document.createElement("div"); back.className = "modal-back";
     const draw = () => {
-      const words = tab === "s" ? [] : WORDS.filter((w) => w.units.includes(tab));
+      const words = tab === "s" || tab === "f" ? [] : WORDS.filter((w) => w.units.includes(tab));
       const sents = tab === "s" ? SENTENCES : [];
+      const spells = tab === "f" ? SPELL : [];
       const status = (st) => !st ? "" : st.m > st.c ? "missed" : st.c > 0 && st.m === 0 ? "mastered" : "";
       back.innerHTML = `<div class="panel modal" style="max-width:960px;max-height:90vh;overflow:auto">
         <div class="row"><h2 style="margin:0">Sign Book</h2><span class="spacer"></span><button class="small" data-x>✕ Close</button></div>
         <p class="muted" style="margin:6px 0 0">Every sign in the dungeon. Green = you've only gotten it right. Red = you miss it more than you get it.</p>
         <div class="unit-tabs">${[2, 3, 4].map((u) => `<button class="small ${tab === u ? "selected" : ""}" data-tab="${u}">Unit ${u}</button>`).join("")}
-          <button class="small ${tab === "s" ? "selected" : ""}" data-tab="s">Sentences</button></div>
+          <button class="small ${tab === "s" ? "selected" : ""}" data-tab="s">Sentences</button>
+          ${SPELL.length ? `<button class="small ${tab === "f" ? "selected" : ""}" data-tab="f">Fingerspelling</button>` : ""}</div>
         <div class="word-list">${words.map((w) => `<div class="word-row ${S ? status(S.wordStats[w.id]) : ""}"><div>${esc(w.en)}<small>${esc(w.gloss)}</small></div>
           <button class="small" data-clip="${wordClip(w)}" data-title="${esc(w.en)}">▶</button></div>`).join("")}
+          ${spells.map((x) => `<div class="word-row ${S && S.spellStats ? status(S.spellStats[x.id]) : ""}"><div>${esc(x.en)}<small>${esc(x.gloss)}</small></div>
+          <button class="small" data-clip="${spellClip(x.en)}" data-title="${esc(x.en)}">▶</button></div>`).join("")}
           ${sents.map((s) => `<div class="word-row ${S ? status(S.sentStats[s.id]) : ""}" style="grid-column:1/-1"><div>${esc(s.en)}<small>Unit ${s.units[0]} · ${esc(s.gloss)}</small></div>
           <button class="small" data-clip="${sentClip(s)}" data-title="${esc(s.en)}">▶</button></div>`).join("")}</div></div>`;
-      back.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab === "s" ? "s" : +b.dataset.tab; draw(); }));
+      back.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab === "s" || b.dataset.tab === "f" ? b.dataset.tab : +b.dataset.tab; draw(); }));
       back.querySelectorAll("[data-clip]").forEach((b) => (b.onclick = () => openClip(b.dataset.clip, b.dataset.title)));
     };
     back.addEventListener("click", (e) => { if (e.target === back || e.target.hasAttribute("data-x")) back.remove(); });

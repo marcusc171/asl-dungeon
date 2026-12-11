@@ -242,3 +242,5 @@ input[type=text]:focus { outline: none; border-color: var(--accent); }
 .mode-pick .elite-mode { grid-column: 1 / -1; border-color: #7a1f2b; }
 .mode-pick .elite-mode.selected { border-color: var(--bad); background: #3a1420; color: #ffb3ba; }
 .elite-tag { font-family: var(--pixel); font-size: 10px; color: var(--bad); }
+
+.spell-tag { font-family: var(--pixel); font-size: 10px; color: var(--accent); text-align: center; }
