@@ -14,6 +14,12 @@
     final: { hp: 18, dmg: 2 },
     comboEvery: 3,          // every 3rd correct answer in a row is a critical hit (2 damage)
     freeReplays: 1,         // free replays per question before scrolls are used
+    // Countdown clock (seconds), one value per floor: Unit 2, Unit 3, Unit 4, Final.
+    // The clock starts when the clip finishes playing. Practice mode has no clock.
+    timer: [20, 15, 12, 10],
+    timerSentenceBonus: 6,  // extra seconds for full-sentence questions
+    timerPickBonus: 4,      // extra seconds for "which clip?" questions
+    hourglassSeconds: 10,
     restHeal: 6,
     floorHeal: 4,
     potionHeal: 5,
@@ -24,6 +30,7 @@
     slow:   { name: "Slow-Mo Potion", icon: "🐢", desc: "Replay the clip at half speed.",     price: 15 },
     fifty:  { name: "50/50 Charm",    icon: "✂️", desc: "Removes two wrong answers.",          price: 20 },
     shield: { name: "Shield",         icon: "🛡️", desc: "Blocks the next hit you take.",       price: 25 },
+    time:   { name: "Hourglass",      icon: "⏳", desc: "Adds 10 seconds to the clock.",      price: 15 },
     potion: { name: "Health Potion",  icon: "❤️", desc: `Heals ${TUNE.potionHeal} HP.`,        price: 30 },
   };
 
@@ -128,7 +135,7 @@
       v: 1, name, mode, sound: false,
       floor: 0, row: -1, map: genMap(0), bossDone: false,
       hp: TUNE.playerHp, maxHp: TUNE.playerHp, gold: 0,
-      items: { replay: 2, slow: 1, fifty: 1, shield: 0, potion: 1 },
+      items: { replay: 2, slow: 1, fifty: 1, shield: 0, time: 1, potion: 1 },
       streak: 0, bestStreak: 0, answered: 0, correct: 0,
       wordStats: {}, sentStats: {}, recent: [],
       startedAt: Date.now(), elapsed: 0, lastTick: Date.now(),
@@ -237,7 +244,7 @@
       <span class="spacer"></span>
       ${S.mode === "practice" ? `<span class="stat muted">PRACTICE</span>` : ""}
       <button class="icon-btn small" data-act="sound" title="Sound on/off">${S.sound ? "🔊" : "🔇"}</button>
-      <button class="icon-btn small" data-act="book">Sign Book</button>
+      <button class="icon-btn small" data-act="book" ${B && B.q ? "disabled title=\"Closed during fights\"" : "title=\"Sign Book\""}>📖 Signs</button>
     </div>`;
   }
   function bind(map) {
@@ -274,6 +281,7 @@
             <li>Watch the sign, then pick what it means. <b>Right answers hit the monster.</b> Wrong answers let it hit you.</li>
             <li>Get ${TUNE.comboEvery} right in a row for a <b>critical hit</b> (double damage).</li>
             <li>Three floors, one for each unit (2, 3, 4), then the <b>Midterm Dragon</b>.</li>
+            <li>Beat the <b>clock</b>: you have 20 seconds on Floor 1, and less time on every floor after that. Run out and the monster hits you.</li>
             <li>Keys: <b>1–4</b> to answer, <b>R</b> to replay, <b>Enter</b> to continue.</li>
           </ul>
         </div>
@@ -287,7 +295,7 @@
           <input type="text" id="name" maxlength="40" autocomplete="off" value="${canContinue ? "" : ""}">
           <div class="mode-pick">
             <button class="selected" data-act="mode" data-mode="normal">ADVENTURE<span>Lose all your HP and the run ends. Beat the dragon for a victory code.</span></button>
-            <button data-act="mode" data-mode="practice">PRACTICE<span>You can't die. No victory code. Good for a first try.</span></button>
+            <button data-act="mode" data-mode="practice">PRACTICE<span>No clock and you can't die. No victory code. Good for a first try.</span></button>
           </div>
           <div class="row"><button class="primary" data-act="start" style="flex:1">Enter the dungeon</button></div>
           <div class="row" style="margin-top:12px"><button class="small" data-act="study">Study the Sign Book first</button></div>
@@ -306,7 +314,7 @@
         }
         S = newRun(name, mode); save(); renderFloorIntro();
       },
-      continue: () => { S = saved; S.lastTick = Date.now(); if (S.pending) startBattle(S.pending); else renderMap(); },
+      continue: () => { S = saved; S.lastTick = Date.now(); for (const k in ITEMS) if (S.items[k] == null) S.items[k] = 0; if (S.pending) startBattle(S.pending); else renderMap(); },
       study: () => openBook(true),
     });
     const nameEl = app.querySelector("#name");
@@ -331,6 +339,7 @@
 
   /* ---------------- Map ---------------- */
   function renderMap() {
+    stopTimer();
     B = null; save();
     const f = FLOORS[S.floor];
     const rows = S.map.map((row, ri) => `<div class="map-row">${row.map((n, ni) => {
@@ -374,7 +383,7 @@
 
   /* ---------------- Rooms ---------------- */
   function giveRandomItem() {
-    const k = pick(["replay", "replay", "slow", "slow", "fifty", "shield", "potion"]);
+    const k = pick(["replay", "replay", "slow", "slow", "fifty", "shield", "time", "time", "potion"]);
     S.items[k]++; return k;
   }
   function renderTreasure() {
@@ -446,8 +455,42 @@
     onKeys((e) => { if (e.key === "Enter") nextQuestion(); });
   }
 
+  /* ---------------- Countdown clock ---------------- */
+  let timerIv = null;
+  function stopTimer() { if (timerIv) { clearInterval(timerIv); timerIv = null; } }
+  function timerSeconds(q) {
+    const base = TUNE.timer[Math.min(S.floor, TUNE.timer.length - 1)];
+    return base + (q.type === "sentence" ? TUNE.timerSentenceBonus : q.type === "pick" ? TUNE.timerPickBonus : 0);
+  }
+  function drawTimer() {
+    const el = app.querySelector("#timer"); if (!el || !B || !B.clock) return;
+    const c = B.clock, left = Math.max(0, c.left);
+    el.querySelector("i").style.width = `${(left / c.total) * 100}%`;
+    el.querySelector("b").textContent = c.started ? `⏱ ${Math.ceil(left)}s` : `⏱ ${Math.ceil(left)}s · starts after the clip`;
+    el.classList.toggle("low", c.started && left <= 5);
+  }
+  function startTimer() {
+    if (!B || !B.clock || B.clock.started || B.locked) return;
+    const q = B.q; B.clock.started = true;
+    let last = performance.now();
+    stopTimer();
+    timerIv = setInterval(() => {
+      if (!B || B.q !== q || B.locked) { stopTimer(); return; }
+      const now = performance.now(); B.clock.left -= (now - last) / 1000; last = now;
+      drawTimer();
+      if (B.clock.left <= 0) { stopTimer(); answer(-1, true); }
+    }, 100);
+  }
+  function useHourglass() {
+    if (!S.items.time || !B || !B.clock || B.locked) return;
+    S.items.time--; B.clock.left += TUNE.hourglassSeconds; B.clock.total = Math.max(B.clock.total, B.clock.left);
+    save(); drawTimer(); floatText(`+${TUNE.hourglassSeconds}s`, ""); refreshChrome();
+  }
+
   function nextQuestion() {
+    stopTimer();
     B.q = buildQuestion(); B.locked = false; B.replays = 0; B.slow = false;
+    B.clock = S.mode === "practice" ? null : { total: timerSeconds(B.q), left: timerSeconds(B.q), started: false };
     renderBattle();
   }
 
@@ -470,7 +513,7 @@
 
     app.innerHTML = `${hud()}
       <div class="battle" style="--floor:${f.color}">
-        <div class="stage">${stage}${answers}</div>
+        <div class="stage">${stage}${B.clock ? `<div class="timer" id="timer"><i></i><b></b></div>` : ""}${answers}</div>
         <div class="arena">
           <div class="panel foe-card" id="foeCard">
             <div class="foe-tag">${tag}</div>
@@ -479,11 +522,7 @@
             <div class="row" style="justify-content:center">${hpBar(B.hp, B.maxHp, true)}</div>
           </div>
           <div class="combo">${combo}</div>
-          <div class="row" id="battleTools">
-            <button class="small" data-act="fifty" ${S.items.fifty ? "" : "disabled"}>✂️ 50/50 (${S.items.fifty})</button>
-            <button class="small" data-act="shield" ${S.items.shield && !B.shieldUp ? "" : "disabled"}>🛡️ ${B.shieldUp ? "Shield up!" : `Shield (${S.items.shield})`}</button>
-            <button class="small" data-act="potion" ${S.items.potion && S.hp < S.maxHp ? "" : "disabled"}>❤️ Potion (${S.items.potion})</button>
-          </div>
+          <div class="row" id="battleTools">${toolsHtml()}</div>
           <div id="fb"></div>
         </div>
       </div>`;
@@ -495,15 +534,29 @@
       fifty: () => useFifty(),
       shield: () => { if (!S.items.shield || B.shieldUp) return; S.items.shield--; B.shieldUp = true; save(); refreshChrome(); },
       potion: () => { if (usePotion()) refreshChrome(); },
+      time: () => useHourglass(),
     });
     onKeys((e) => {
       if (B.locked) { if (e.key === "Enter" && app.querySelector('[data-act="cont"]')) app.querySelector('[data-act="cont"]').click(); return; }
       if (["1", "2", "3", "4"].includes(e.key)) answer(+e.key - 1);
       if ((e.key === "r" || e.key === "R") && q.type !== "pick") replay(false);
     });
-    if (q.type !== "pick") playClip(false);
+    if (q.type !== "pick") {
+      const v = app.querySelector("#clip");
+      if (v) v.addEventListener("ended", startTimer, { once: true });
+      // safety net: start the clock even if the clip never reports that it finished
+      const thisQ = q; setTimeout(() => { if (B && B.q === thisQ) startTimer(); }, q.type === "sentence" ? 14000 : 7000);
+      playClip(false);
+    } else startTimer();
+    drawTimer();
   }
 
+  function toolsHtml() {
+    return `<button class="small" data-act="fifty" ${S.items.fifty && !B.locked ? "" : "disabled"}>✂️ 50/50 (${S.items.fifty})</button>
+      <button class="small" data-act="shield" ${S.items.shield && !B.shieldUp ? "" : "disabled"}>🛡️ ${B.shieldUp ? "Shield up!" : `Shield (${S.items.shield})`}</button>
+      ${B.clock ? `<button class="small" data-act="time" ${S.items.time && !B.locked ? "" : "disabled"}>⏳ +${TUNE.hourglassSeconds}s (${S.items.time || 0})</button>` : ""}
+      <button class="small" data-act="potion" ${S.items.potion && S.hp < S.maxHp ? "" : "disabled"}>❤️ Potion (${S.items.potion})</button>`;
+  }
   function replayButtons() {
     const free = Math.max(0, TUNE.freeReplays - B.replays);
     const label = free ? `🔁 Replay (${free} free)` : `📜 Replay (${S.items.replay} scrolls)`;
@@ -516,10 +569,7 @@
     const hudEl = app.querySelector(".hud"); if (hudEl) { const tmp = document.createElement("div"); tmp.innerHTML = hud(); hudEl.replaceWith(tmp.firstElementChild); }
     const tools = app.querySelector(".video-tools"); if (tools) tools.innerHTML = replayButtons();
     const arenaRow = app.querySelector("#battleTools");
-    if (arenaRow) arenaRow.innerHTML = `
-      <button class="small" data-act="fifty" ${S.items.fifty && !B.locked ? "" : "disabled"}>✂️ 50/50 (${S.items.fifty})</button>
-      <button class="small" data-act="shield" ${S.items.shield && !B.shieldUp ? "" : "disabled"}>🛡️ ${B.shieldUp ? "Shield up!" : `Shield (${S.items.shield})`}</button>
-      <button class="small" data-act="potion" ${S.items.potion && S.hp < S.maxHp ? "" : "disabled"}>❤️ Potion (${S.items.potion})</button>`;
+    if (arenaRow) arenaRow.innerHTML = toolsHtml();
     app.querySelectorAll(".hud [data-act], .video-tools [data-act], #battleTools [data-act]").forEach((el) => {
       const act = el.dataset.act;
       el.onclick = () => {
@@ -530,6 +580,7 @@
         else if (act === "fifty") useFifty();
         else if (act === "shield") { if (!S.items.shield || B.shieldUp) return; S.items.shield--; B.shieldUp = true; save(); refreshChrome(); }
         else if (act === "potion") { if (usePotion()) refreshChrome(); }
+        else if (act === "time") useHourglass();
       };
     });
   }
@@ -567,12 +618,17 @@
     card.appendChild(el); setTimeout(() => el.remove(), 900);
   }
 
-  function answer(i) {
-    if (B.locked || i < 0 || i > 3) return;
-    const btn = app.querySelector(`[data-act="ans"][data-i="${i}"]`);
-    if (!btn || btn.disabled) return;
+  function answer(i, timedOut) {
+    if (!B || B.locked) return;
+    let btn = null;
+    if (!timedOut) {
+      if (i < 0 || i > 3) return;
+      btn = app.querySelector(`[data-act="ans"][data-i="${i}"]`);
+      if (!btn || btn.disabled) return;
+    }
+    stopTimer();
     B.locked = true; B.fiftyUsed = false;
-    const q = B.q, ok = i === q.answer;
+    const q = B.q, ok = !timedOut && i === q.answer;
     S.answered++;
     const statKey = q.type === "sentence" ? "sentStats" : "wordStats";
     const st = (S[statKey][q.target.id] = S[statKey][q.target.id] || { c: 0, m: 0 });
@@ -596,13 +652,14 @@
 
     // wrong answer
     st.m++; S.streak = 0;
-    btn.classList.add("wrong");
+    if (btn) btn.classList.add("wrong");
+    const timer = app.querySelector("#timer"); if (timer && timedOut) timer.classList.add("out");
     let hurtMsg;
-    if (B.shieldUp) { B.shieldUp = false; hurtMsg = "Your shield blocked the hit!"; floatText("BLOCK", ""); }
+    if (B.shieldUp) { B.shieldUp = false; hurtMsg = `${timedOut ? "Time's up! " : ""}Your shield blocked the hit!`; floatText("BLOCK", ""); }
     else {
       S.hp -= B.dmg;
       if (S.mode === "practice" && S.hp < 1) S.hp = 1;
-      hurtMsg = `${esc(B.def.name)} hits you for ${B.dmg}!`;
+      hurtMsg = `${timedOut ? "Time's up! " : ""}${esc(B.def.name)} hits you for ${B.dmg}!`;
       sprite.className = "foe-sprite lunge"; beep("hurt");
       document.body.classList.remove("flash-bad"); void document.body.offsetWidth; document.body.classList.add("flash-bad");
     }

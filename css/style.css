@@ -76,7 +76,7 @@ input[type=text]:focus { outline: none; border-color: var(--accent); }
 .how li { margin: 6px 0; line-height: 1.45; }
 
 /* ---------- HUD ---------- */
-.hud { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px; }
+.hud { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px; }
 .hud .floor-name { font-family: var(--pixel); font-size: 11px; color: var(--floor); }
 .hp-bar { position: relative; height: 18px; background: #0d0b12; border: 3px solid #000; min-width: 160px; }
 .hp-bar > i { position: absolute; inset: 0 auto 0 0; background: var(--good); transition: width .35s; }
@@ -84,7 +84,7 @@ input[type=text]:focus { outline: none; border-color: var(--accent); }
 .hp-bar > b { position: absolute; inset: 0; font: 9px/12px var(--pixel); text-align: center; color: #fff; text-shadow: 1px 1px 0 #000; }
 .stat { font-family: var(--pixel); font-size: 11px; display: flex; gap: 6px; align-items: center; }
 .items { display: flex; gap: 6px; }
-.item-chip { font-family: var(--pixel); font-size: 10px; padding: 6px 8px; border: 2px solid var(--line); background: #0d0b12; }
+.item-chip { font-family: var(--pixel); font-size: 10px; padding: 6px 6px; border: 2px solid var(--line); background: #0d0b12; }
 .item-chip.off { opacity: .35; }
 .icon-btn { padding: 6px 9px; font-size: 10px; }
 
@@ -144,6 +144,12 @@ input[type=text]:focus { outline: none; border-color: var(--accent); }
 .flash-bad { animation: flashbad .45s; }
 @keyframes flashbad { 30% { box-shadow: inset 0 0 0 9999px rgba(230,57,70,.35); } }
 
+.timer { position: relative; height: 26px; background: #0d0b12; border: 3px solid #000; box-shadow: 0 4px 0 #000; }
+.timer > i { position: absolute; inset: 0 auto 0 0; width: 100%; background: var(--accent); transition: width .1s linear; }
+.timer > b { position: absolute; inset: 0; font: 10px/20px var(--pixel); text-align: center; color: #fff; text-shadow: 2px 2px 0 #000; }
+.timer.low > i { background: var(--bad); animation: tick .5s steps(2) infinite; }
+.timer.out > i { width: 0 !important; }
+@keyframes tick { 50% { opacity: .55; } }
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
 .answers button {
   font-family: var(--sans); font-size: 18px; font-weight: 700; text-align: left;
