@@ -325,7 +325,7 @@
   function buildQuestion(nOpts) {
     const kind = B.kind, n = nOpts || 4;
     const roll = Math.random();
-    const sentenceChance = kind === "final" ? 0.5 : kind === "boss" ? 0.45 : 0;
+    const sentenceChance = kind === "final" ? 0.5 : kind === "boss" ? 0.45 : kind === "elite" ? 0.15 : 0;
     const pickChance = kind === "elite" ? 0.35 : kind === "foe" ? 0.15 : 0.2;
     if (roll < sentenceChance && floorSentences().length) {
       const s = pickSentence();
