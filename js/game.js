@@ -54,7 +54,7 @@
     },
     {
       unit: 4, title: "Floor 3", name: "Campus Labyrinth", color: "#57cc99",
-      blurb: "Unit 4: Around the Campus. Places, people, lost items and story signs.",
+      blurb: "Unit 4: school people, classroom objects, campus places, food and drinks, directional verbs and positions.",
       foes: [
         { name: "Hallway Slime",   sprite: "slime",  pal: { g: "#57cc99", h: "#d8f3dc" } },
         { name: "Lost Sock Ghost", sprite: "ghost",  pal: { w: "#bde0fe" } },

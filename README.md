@@ -12,7 +12,9 @@ A roguelike study guide for ASL 1 (Units 2, 3 and 4). Students watch sign clips,
 | `clips/sentences/<id>.mp4` | One clip per boss sentence |
 | `verify.html` | Teacher page to check a student's victory code |
 | `js/game.js` | Game logic. Difficulty settings are in `TUNE` at the top. |
-| `tools/make-placeholders.sh` | Rebuilds the labeled placeholder clips |
+| `tools/cut-clips.py` | Cuts word clips out of a long recording using a timings file (`tools/*-timings.json`) |
+| `tools/build-sentences.py` | Builds boss sentence clips by joining word clips (edit `signs` in `data.js`, then run it) |
+| `tools/make-placeholders.sh` | Makes labeled placeholder clips for any word that has no clip yet |
 
 ## Swapping in real clips
 
