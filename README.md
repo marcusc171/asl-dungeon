@@ -11,6 +11,7 @@ A roguelike study guide for ASL 1 (Units 2, 3 and 4). Students watch sign clips,
 | `clips/words/<id>.mp4` | One clip per word (file name = the word's `id` in `data.js`) |
 | `clips/sentences/<id>.mp4` | One clip per boss sentence |
 | `hoops/index.html` | **ASL Hoops**, a basketball assessment game that uses the same clips and `data.js` (open `/hoops/` on the site). Quarter length and point values are at the top of its script. |
+| `empire/index.html` | **ASL Hoop Empire**, a coin-collecting basketball game with six hoops, a shop, hired players and court upgrades. Uses the same clips and `data.js` (open `/empire/` on the site). Progress saves in each browser. |
 | `verify.html` | Teacher page to check a student's victory code |
 | `js/game.js` | Game logic. Difficulty settings are in `TUNE` at the top. |
 | `tools/cut-clips.py` | Cuts word clips out of a long recording using a timings file (`tools/*-timings.json`) |
