@@ -138,7 +138,25 @@ input[type=color]{width:56px;height:44px;border:1px solid var(--line);border-rad
 .editor .pv{display:grid;justify-items:center;gap:8px;align-content:start}
 .editor .pv canvas{width:160px;height:200px;background:radial-gradient(circle at 50% 75%,rgba(255,255,255,.1),transparent 70%);border-radius:14px}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* court-upgrade cutscene */
+.cut{position:fixed;inset:0;z-index:60;background:#000;display:grid;place-items:center;opacity:0;transition:opacity .5s}
+.cut[hidden]{display:none}
+.cut.show{opacity:1}
+.cut .frame{position:relative;width:min(100vw,calc(100vh*1376/768));aspect-ratio:1376/768;overflow:hidden;container-type:inline-size}
+.cut .pan{position:absolute;inset:0;transform-origin:30% 75%;animation:kb 6.5s ease-out forwards}
+.cut .pan img{width:100%;height:100%;display:block}
+@keyframes kb{from{transform:scale(1.18) translate(3%,-2%)}to{transform:scale(1) translate(0,0)}}
+.cut .banner{position:absolute;left:11.85%;top:69.6%;width:35.3%;height:16.2%;display:flex;align-items:center;gap:2%;padding:0 2%;box-sizing:border-box;background:#f4f2f5;border-radius:.3cqw;box-shadow:0 .2cqw .6cqw rgba(0,0,0,.35);transform:skewY(-.3deg)}
+.cut .banner canvas{height:86%;aspect-ratio:1;flex:none}
+.cut .banner div{flex:1;text-align:center;font-family:Bungee,Impact,sans-serif;line-height:1.05;color:var(--s)}
+.cut .banner .b1{display:block;font-size:1.45cqw}
+.cut .banner .b2{display:block;font-size:2.15cqw;color:var(--p)}
+.cut .cap{position:absolute;left:0;right:0;top:6%;text-align:center;font-family:Bungee,Impact,sans-serif;color:#fff;text-shadow:0 .3cqw 1cqw rgba(0,0,0,.9);opacity:0;transform:translateY(20%);transition:opacity .5s,transform .5s}
+.cut .cap.on{opacity:1;transform:none}
+.cut .cap small{display:block;font-size:1.6cqw;letter-spacing:.12em;color:var(--gold)}
+.cut .cap b{display:block;font-weight:400;font-size:4.6cqw}
+.cut .skip{position:absolute;right:16px;top:16px;z-index:2}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}.cut .pan{animation:none}}
 </style>
 </head>
 <body>
@@ -170,6 +188,7 @@ input[type=color]{width:56px;height:44px;border:1px solid var(--line);border-rad
     <div class="panel" id="panel"></div>
   </aside>
 </main>
+<div class="cut" id="cut" hidden></div>
 <div class="modal" id="modal" hidden><div class="dialog" id="dialog" role="dialog" aria-modal="true"></div></div>
 <script src="../js/data.js"></script>
 <script>
@@ -222,7 +241,7 @@ const gapAt = (l) => 7.2 * Math.pow(0.86, l);
 const KEY = "aslHoopEmpire.v1";
 function fresh() {
   return { coins: 0, earned: 0, team: { name: "", primary: "#f26b1d", secondary: "#13294b" }, up: { rack: 0, value: 0, spawn: 0 }, court: 0, players: [],
-    streak: 0, best: 0, pw: { hot: 0, shield: 0, gold: 0, frenzy: 0 }, set: { units: [2, 3, 4], spell: true, sent: true, sound: true, clock: true },
+    streak: 0, best: 0, pw: { hot: 0, shield: 0, gold: 0, frenzy: 0 }, set: { units: [2, 3, 4], spell: true, sent: true, sound: true, clock: true, anim: true },
     st: { right: 0, wrong: 0, npc: 0 }, ws: {}, ss: {}, fs: {}, nextId: 1 };
 }
 let S = fresh();
@@ -886,6 +905,7 @@ cv.addEventListener("pointermove", (e) => { cv.style.cursor = ballAt(toLogical(e
 const nextBall = () => openQuestion(balls.filter((b) => !b.locked).sort((a, b) => a.born - b.born)[0]);
 $("#nextBtn").addEventListener("click", nextBall);
 document.addEventListener("keydown", (e) => {
+  if (cutOpen()) { if (["Escape", "Enter", " "].includes(e.key)) { e.preventDefault(); endCutscene(); } return; }
   if (modalOpen()) {
     if (modalKind === "question" && Q) {
       if (!Q.answered && /^[1-6]$/.test(e.key) && +e.key <= Q.q.options.length) { e.preventDefault(); answer(+e.key - 1); }
@@ -947,6 +967,7 @@ function renderPanel() {
       <label class="check"><input type="checkbox" id="sSpell" ${S.set.spell ? "checked" : ""}> Fingerspelling questions</label>
       <label class="check"><input type="checkbox" id="sSent" ${S.set.sent ? "checked" : ""}> Golden balls ask full sentences</label>
       <label class="check"><input type="checkbox" id="sClock" ${S.set.clock !== false ? "checked" : ""}> Shot clock (less time as the streak grows)</label>
+      <label class="check"><input type="checkbox" id="sAnim" ${S.set.anim !== false ? "checked" : ""}> Court upgrade cutscenes</label>
       <label class="check"><input type="checkbox" id="sSound" ${S.set.sound ? "checked" : ""}> Sound effects</label>
       <p class="hint">${poolWords().length} signs, ${S.set.spell ? SPELL.length : 0} fingerspelled words and ${S.set.sent ? poolSents().length : 0} sentences in play.</p>
       <button class="btn danger" data-act="reset">Reset all progress</button>`;
@@ -975,7 +996,7 @@ $("#panel").addEventListener("click", (e) => {
   else if (act === "edit") return openEditor(i);
   else if (act === "hire") return openEditor(-1);
   else if (act === "preset") { [S.team.primary, S.team.secondary] = PRESETS[i]; applyTheme(); }
-  else if (act === "court") { if (spend(cost)) { S.court = i; courtDirty = true; toast(`Welcome to the ${court().name}!`); addText(800, 380, court().name.toUpperCase(), "#ffffff", 54, 2.2); } }
+  else if (act === "court") { if (spend(cost)) { S.court = i; courtDirty = true; save(); playCutscene(i, () => { toast(`Welcome to the ${court().name}!`); addText(800, 380, court().name.toUpperCase(), "#ffffff", 54, 2.2); }); } }
   else if (act === "watch") return watch(b.dataset.k, b.dataset.id);
   else if (act === "reset") return confirmReset();
   save(); renderPanel();
@@ -988,10 +1009,44 @@ $("#panel").addEventListener("input", (e) => {
 $("#panel").addEventListener("change", (e) => {
   const t = e.target;
   if (t.dataset.unit) { const u = +t.dataset.unit; S.set.units = t.checked ? [...new Set([...S.set.units, u])].sort() : S.set.units.filter((x) => x !== u); if (!S.set.units.length) { S.set.units = [u]; t.checked = true; toast("Keep at least one unit on"); } }
-  else if (t.id === "sSpell") S.set.spell = t.checked; else if (t.id === "sSent") S.set.sent = t.checked; else if (t.id === "sSound") S.set.sound = t.checked; else if (t.id === "sClock") S.set.clock = t.checked;
+  else if (t.id === "sSpell") S.set.spell = t.checked; else if (t.id === "sSent") S.set.sent = t.checked; else if (t.id === "sSound") S.set.sound = t.checked; else if (t.id === "sClock") S.set.clock = t.checked; else if (t.id === "sAnim") S.set.anim = t.checked;
   else if (t.id === "tName" || t.id === "cP" || t.id === "cS") { renderPanel(); }
   save(); if (tab === "settings") renderPanel();
 });
+
+/* ================= court-upgrade cutscenes =================
+   One entry per court index. img is relative to this page; the banner box covers the sign in the picture
+   with the student's own team name, logo and colors. */
+const CUTSCENES = {
+  1: { img: "anim/court-highschool.webp", banner: true, top: "Breaking ground", sub: "Your team is moving indoors" },
+};
+let cutDone = null, cutTimers = [];
+const cutOpen = () => !$("#cut").hidden;
+function playCutscene(i, after) {
+  const cs = CUTSCENES[i];
+  if (!cs || S.set.anim === false) return after();
+  const el = $("#cut"), T = S.team, name = (T.name || "Your Team").toUpperCase();
+  el.innerHTML = `<div class="frame"><div class="pan"><img src="${cs.img}" alt="">${cs.banner ? `<div class="banner"><canvas width="160" height="160"></canvas><div><span class="b1">Future home of the</span><span class="b2">${esc(name)}</span><span class="b1">New ${esc(COURTS[i].name.replace(/^High School /, ""))} coming soon</span></div></div>` : ""}</div>
+    <div class="cap cap1"><small>${esc(cs.top)}</small><b style="font-size:2.6cqw">${esc(cs.sub)}</b></div>
+    <div class="cap cap2"><small>Court upgrade</small><b>${esc(COURTS[i].name)}</b></div></div>
+    <button class="btn skip" data-cut="skip">Skip ›</button>`;
+  const cn = el.querySelector(".banner canvas"); if (cn) { const c = cn.getContext("2d"); drawLogo(c, 80, 80, 76); }
+  el.hidden = false; requestAnimationFrame(() => el.classList.add("show"));
+  cutDone = after; SND.buy();
+  const at = (ms, fn) => cutTimers.push(setTimeout(fn, ms));
+  at(300, () => el.querySelector(".cap1").classList.add("on"));
+  at(3000, () => { el.querySelector(".cap1").classList.remove("on"); el.querySelector(".cap2").classList.add("on"); SND.green(); });
+  at(6200, endCutscene);
+  el.querySelector(".skip").focus({ preventScroll: true });
+}
+function endCutscene() {
+  const el = $("#cut"); if (el.hidden) return;
+  cutTimers.forEach(clearTimeout); cutTimers = [];
+  el.classList.remove("show");
+  setTimeout(() => { el.hidden = true; el.innerHTML = ""; }, 500);
+  const f = cutDone; cutDone = null; if (f) f();
+}
+$("#cut").addEventListener("click", endCutscene);
 
 /* ================= player editor ================= */
 function randomPlayer() { return { id: 0, name: pick(FIRST), num: Math.floor(rand(0, 100)), skin: Math.floor(rand(0, SKINS.length)), hair: pick(HAIRS), hc: Math.floor(rand(0, 5)), shoe: Math.floor(rand(0, SHOES.length)), band: Math.random() < 0.3, skill: 0, speed: 0, val: 0 }; }
