@@ -233,7 +233,11 @@ const shotGap = (p) => 9 * Math.pow(0.88, p.speed);
 const hireCost = () => Math.round(150 * Math.pow(2.4, S.players.length));
 const skillCost = (p) => Math.round(80 * Math.pow(1.75, p.skill));
 const speedCost = (p) => Math.round(100 * Math.pow(1.8, p.speed));
-const npcValue = () => Math.max(1, Math.round(ballValue() * 0.6 * court().mult * (S.pw.hot > 0 ? 2 : 1)));
+// Hired-player shot value: 60% of a student basket, +10% per Shot Value level, capped at 100% (level 4).
+const VAL_MAX = 4;
+const npcShare = (p) => 0.6 + 0.1 * Math.min(VAL_MAX, (p && p.val) || 0);
+const valueCost = (p) => Math.round(250 * Math.pow(2.3, p.val || 0));
+const npcValue = (p) => Math.max(1, Math.round(ballValue() * npcShare(p) * court().mult * (S.pw.hot > 0 ? 2 : 1)));
 const powerPrice = (pw) => Math.round(pw.base * Math.pow(Math.max(1, (ballValue() * court().mult) / 5), 0.85));
 
 function applyTheme() {
@@ -547,7 +551,7 @@ function update(dt) {
       n.timer -= dt;
       if (n.timer <= 0) {
         const made = Math.random() < makePct(p);
-        launch({ x: n.x, y: n.y, z: 150 }, n.hoop, made ? "make" : Math.random() < 0.7 ? "rim" : "air", { npc: n, coins: made ? npcValue() : 0 });
+        launch({ x: n.x, y: n.y, z: 150 }, n.hoop, made ? "make" : Math.random() < 0.7 ? "rim" : "air", { npc: n, coins: made ? npcValue(n.p) : 0 });
         const t = openSpot(200, npcs.filter((m) => m !== n).map((m) => ({ x: m.tx, y: m.ty })), 160); n.tx = t.x; n.ty = t.y; n.state = "walk";
       }
     }
@@ -871,9 +875,10 @@ function renderPanel() {
       <h3>Roster · ${S.players.length} of ${cap}</h3>
       ${S.players.map((p, i) => `<div class="player"><canvas data-pc="${i}" width="144" height="180"></canvas><div>
         <div class="nm">${esc(p.name)} #${esc(p.num)}</div>
-        <div class="meta">${Math.round(makePct(p) * 100)}% shooter · a shot every ${shotGap(p).toFixed(1)}s · ${fmt(npcValue())} per make</div>
+        <div class="meta">${Math.round(makePct(p) * 100)}% shooter · a shot every ${shotGap(p).toFixed(1)}s · ${fmt(npcValue(p))} per make (${Math.round(npcShare(p) * 100)}% value)</div>
         <div class="row">${p.skill >= 9 ? `<button class="buy" disabled>Shooting maxed</button>` : buyBtn(skillCost(p), "skill", `data-i="${i}"`, "Shooting ")}
         ${p.speed >= 10 ? `<button class="buy" disabled>Speed maxed</button>` : buyBtn(speedCost(p), "speed", `data-i="${i}"`, "Speed ")}
+        ${(p.val || 0) >= VAL_MAX ? `<button class="buy" disabled>Value maxed</button>` : buyBtn(valueCost(p), "pval", `data-i="${i}"`, "Shot value ")}
         <button class="btn" data-act="edit" data-i="${i}">Customize</button></div></div></div>`).join("") || `<p class="hint">No players yet. Hire one and they will shoot on their own and earn coins for you.</p>`}
       ${S.players.length < cap ? `<div class="item"><b>Hire a player</b><p>Design them, then they join the court and shoot on their own.</p>${buyBtn(hireCost(), "hire")}</div>` : `<p class="hint">Roster full for the ${court().name}. Upgrade your court to hire more players.</p>`}`;
     drawLogoPrev(); P.querySelectorAll("[data-pc]").forEach((cn) => { const c = cn.getContext("2d"); c.clearRect(0, 0, 144, 180); drawPlayer(c, 72, 168, S.players[+cn.dataset.pc], 1.5, "stand", 0); });
@@ -921,6 +926,7 @@ $("#panel").addEventListener("click", (e) => {
     toast(`${POWERS.find((p) => p.id === id).name} activated`);
   }
   else if (act === "skill") { const p = S.players[i]; if (spend(cost)) { p.skill++; toast(`${p.name} now shoots ${Math.round(makePct(p) * 100)}%`); } }
+  else if (act === "pval") { const p = S.players[i]; if (spend(cost)) { p.val = (p.val || 0) + 1; toast(`${p.name} now earns ${Math.round(npcShare(p) * 100)}% of a basket`); } }
   else if (act === "speed") { const p = S.players[i]; if (spend(cost)) { p.speed++; toast(`${p.name} shoots faster`); } }
   else if (act === "edit") return openEditor(i);
   else if (act === "hire") return openEditor(-1);
@@ -944,7 +950,7 @@ $("#panel").addEventListener("change", (e) => {
 });
 
 /* ================= player editor ================= */
-function randomPlayer() { return { id: 0, name: pick(FIRST), num: Math.floor(rand(0, 100)), skin: Math.floor(rand(0, SKINS.length)), hair: pick(HAIRS), hc: Math.floor(rand(0, 5)), shoe: Math.floor(rand(0, SHOES.length)), band: Math.random() < 0.3, skill: 0, speed: 0 }; }
+function randomPlayer() { return { id: 0, name: pick(FIRST), num: Math.floor(rand(0, 100)), skin: Math.floor(rand(0, SKINS.length)), hair: pick(HAIRS), hc: Math.floor(rand(0, 5)), shoe: Math.floor(rand(0, SHOES.length)), band: Math.random() < 0.3, skill: 0, speed: 0, val: 0 }; }
 let ED = null;
 function openEditor(i) {
   const hiring = i < 0; if (hiring && S.players.length >= court().roster) return;
