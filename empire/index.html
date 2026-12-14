@@ -124,6 +124,19 @@ input[type=color]{width:56px;height:44px;border:1px solid var(--line);border-rad
 .opt.wrong{background:var(--bad);color:#2a0505;border-color:var(--bad)}
 .opt:disabled{cursor:default}
 .fb{margin:0;min-height:1.5em;font-weight:700}
+.meter{display:flex;align-items:center;gap:10px}
+.meter .lbl{font-family:Bungee,system-ui,sans-serif;font-size:13px;letter-spacing:.04em;color:var(--muted);min-width:96px}
+.meter .bar{position:relative;flex:1;height:22px;border-radius:999px;background:var(--card2);border:2px solid var(--line);overflow:hidden}
+.meter .zone{position:absolute;z-index:1;top:0;bottom:0;left:66%;width:18%;background:rgba(46,204,113,.22);border-left:2px solid var(--good);border-right:2px solid var(--good)}
+.meter .over{position:absolute;top:0;bottom:0;left:84%;right:0;background:rgba(231,76,60,.18)}
+.meter .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ffd54a,#ff9f1a);border-radius:999px}
+.meter.green .fill{background:linear-gradient(90deg,#ffd54a,var(--good))}
+.meter.green .bar{border-color:var(--good);box-shadow:0 0 14px rgba(46,204,113,.7)}
+.meter.green .lbl{color:var(--good)}
+.meter.red .fill{background:linear-gradient(90deg,#ffd54a,#ff9f1a 60%,var(--bad) 84%)}
+.meter.red .bar{border-color:var(--bad);box-shadow:0 0 14px rgba(231,76,60,.7);animation:shake .3s}
+.meter.red .lbl{color:var(--bad)}
+@keyframes shake{25%{transform:translateX(-4px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
 .fb .g{color:var(--muted);font-weight:500}
 .editor{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:560px){.editor{grid-template-columns:170px minmax(0,1fr)}}
@@ -713,12 +726,29 @@ function openQuestion(ball) {
   const prompt = q.type === "sent" ? "What does this sentence mean?" : q.type === "spell" ? "What word is fingerspelled? Read every letter." : "What does this sign mean?";
   openModal(`
     <div class="q-head"><span class="q-tag ${ball.gold ? "gold" : q.type === "spell" ? "spell" : ""}">${label}</span><span class="val">${fmt(coinsFor(ball.gold, S.streak + 1))} coins if you sink it</span><span class="spacer"></span><button class="btn" data-q="pass">Pass</button></div>
-    <div class="vid"><video id="qv" muted playsinline autoplay loop preload="auto"></video></div>
-    <div class="row"><button class="btn" data-q="replay">Replay</button><button class="btn" data-q="slow" aria-pressed="false">Slow motion</button></div>
+    <div class="vid"><video id="qv" muted playsinline autoplay preload="auto"></video></div>
+    <div class="row"><button class="btn" data-q="replay">Replay (1 left)</button><button class="btn" data-q="slow" aria-pressed="false">Slow motion</button></div>
     <p class="prompt">${prompt}</p>
     <div class="ans ${q.type === "sent" ? "one" : ""}">${q.options.map((o, i) => `<button class="opt" data-a="${i}"><kbd>${i + 1}</kbd><span>${esc(o)}</span></button>`).join("")}</div>
+    <div class="meter" id="meter" aria-hidden="true"><span class="lbl">Shot meter</span><div class="bar"><div class="zone"></div><div class="over"></div><div class="fill"></div></div></div>
     <p class="fb" id="fb" aria-live="polite"></p>`, "question");
   const v = $("#qv"); v.src = q.clip; v.play().catch(() => {});
+}
+/* Shot meter: a right answer charges up and stops in the green; a wrong one overshoots into the red. */
+function runMeter(ok) {
+  const m = $("#meter"); if (!m) return;
+  const fill = m.querySelector(".fill"), lbl = m.querySelector(".lbl");
+  const target = ok ? 0.72 + Math.random() * 0.08 : 1, dur = ok ? 620 : 420, t0 = performance.now();
+  const ease = (t) => 1 - Math.pow(1 - t, 3);
+  lbl.textContent = "Charging…";
+  const step = (now) => {
+    if (!m.isConnected) return;
+    const t = Math.min(1, (now - t0) / dur);
+    fill.style.width = (ease(t) * target * 100).toFixed(1) + "%";
+    if (t < 1) return requestAnimationFrame(step);
+    m.classList.add(ok ? "green" : "red"); lbl.textContent = ok ? "Green!" : "Too far!";
+  };
+  requestAnimationFrame(step);
 }
 function record(q, ok) {
   const bag = q.type === "sent" ? S.ss : q.type === "spell" ? S.fs : S.ws, id = q.target.id;
@@ -731,13 +761,14 @@ function answer(i) {
   record(q, ok);
   const gloss = q.type === "spell" ? q.target.gloss : q.target.gloss || "";
   const fb = $("#fb");
+  runMeter(ok);
   if (ok) {
     S.streak++; S.best = Math.max(S.best, S.streak); S.st.right++;
     const coins = coinsFor(ball.gold); Q.ok = true; Q.coins = coins;
     fb.innerHTML = `Swish! <span class="g">${esc(gloss)}</span>`;
     const ms = { 3: "Heating up! ×1.5", 5: "Streak ×2", 10: "ON FIRE! ×3", 15: "Unstoppable! ×4", 25: "Legendary! ×5" }[S.streak];
     if (ms) setTimeout(() => toast(ms), 900);
-    Q.timer = setTimeout(() => finish("make", coins), 750);
+    Q.timer = setTimeout(() => finish("make", coins), 1250);
   } else {
     S.st.wrong++; SND.wrong();
     let note = "Streak reset.";
@@ -772,7 +803,10 @@ $("#modal").addEventListener("click", (e) => {
   if (!q) return;
   const v = $("#qv"), act = q.dataset.q;
   if (act === "pass") passQ();
-  else if (act === "replay" && v) { v.currentTime = 0; v.play().catch(() => {}); }
+  else if (act === "replay" && v) {
+    if (modalKind === "question") { if (q.disabled) return; q.disabled = true; q.textContent = "No replays left"; }
+    v.currentTime = 0; v.play().catch(() => {});
+  }
   else if (act === "slow" && v) { const on = q.getAttribute("aria-pressed") !== "true"; q.setAttribute("aria-pressed", on); v.playbackRate = on ? 0.6 : 1; q.classList.toggle("pri", on); }
   else if (act === "go") passQ();
 });
