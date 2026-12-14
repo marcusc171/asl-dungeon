@@ -145,6 +145,7 @@ input[type=color]{width:56px;height:44px;border:1px solid var(--line);border-rad
 .cut .frame{position:relative;width:min(100vw,calc(100vh*1376/768));aspect-ratio:1376/768;overflow:hidden;container-type:inline-size}
 .cut .pan{position:absolute;inset:0;transform-origin:30% 75%;animation:kb 6.5s ease-out forwards}
 .cut .pan img{width:100%;height:100%;display:block}
+.cut .pan canvas.ov{position:absolute;inset:0;width:100%;height:100%}
 @keyframes kb{from{transform:scale(1.18) translate(3%,-2%)}to{transform:scale(1) translate(0,0)}}
 .cut .banner{position:absolute;left:11.85%;top:69.6%;width:35.3%;height:16.2%;display:flex;align-items:center;gap:2%;padding:0 2%;box-sizing:border-box;background:#f4f2f5;border-radius:.3cqw;box-shadow:0 .2cqw .6cqw rgba(0,0,0,.35);transform:skewY(-.3deg)}
 .cut .banner canvas{height:86%;aspect-ratio:1;flex:none}
@@ -153,6 +154,7 @@ input[type=color]{width:56px;height:44px;border:1px solid var(--line);border-rad
 .cut .banner .b2{display:block;font-size:2.15cqw;color:var(--p)}
 .cut .cap{position:absolute;left:0;right:0;top:6%;text-align:center;font-family:Bungee,Impact,sans-serif;color:#fff;text-shadow:0 .3cqw 1cqw rgba(0,0,0,.9);opacity:0;transform:translateY(20%);transition:opacity .5s,transform .5s}
 .cut .cap.on{opacity:1;transform:none}
+.cut .frame.capb .cap{top:auto;bottom:7%}
 .cut .cap small{display:block;font-size:1.6cqw;letter-spacing:.12em;color:var(--gold)}
 .cut .cap b{display:block;font-weight:400;font-size:4.6cqw}
 .cut .skip{position:absolute;right:16px;top:16px;z-index:2}
@@ -1019,18 +1021,64 @@ $("#panel").addEventListener("change", (e) => {
    with the student's own team name, logo and colors. */
 const CUTSCENES = {
   1: { img: "anim/court-highschool.webp", banner: true, top: "Breaking ground", sub: "Your team is moving indoors" },
+  2: { img: "anim/court-college.webp", draw: drawCollegeOverlay, capBottom: true, top: "Moving up", sub: "Your team signed with a college" },
 };
+
+/* Overlay helpers. Coordinates are pixels in the 1376x768 source image. */
+function quadPanel(c, TL, TR, BR, BL, fn, w = 300, h = 200) {
+  c.save();
+  c.beginPath(); c.moveTo(...TL); c.lineTo(...TR); c.lineTo(...BR); c.lineTo(...BL); c.closePath(); c.clip();
+  // affine map from a w x h panel onto the face (TL, TR, BL)
+  c.transform((TR[0] - TL[0]) / w, (TR[1] - TL[1]) / w, (BL[0] - TL[0]) / h, (BL[1] - TL[1]) / h, TL[0], TL[1]);
+  c.translate(0, 0); fn(c, w, h);
+  c.restore();
+}
+function fitFont(c, txt, maxW, size, family = "Bungee, Impact, sans-serif") {
+  let s = size; do { c.font = `${s}px ${family}`; s -= 1; } while (c.measureText(txt).width > maxW && s > 8); return s + 1;
+}
+function jumboFace(c, w, h, T) {
+  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, T.secondary); g.addColorStop(1, "#05070d");
+  c.fillStyle = g; c.fillRect(-20, -20, w + 40, h + 40);
+  c.fillStyle = T.primary; c.globalAlpha = 0.9; c.beginPath(); c.arc(w + 10, h + 10, 70, 0, 7); c.fill(); c.globalAlpha = 1;
+  c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#fff"; c.shadowColor = "rgba(0,0,0,.5)"; c.shadowBlur = 6;
+  fitFont(c, "FUTURE HOME OF", w * 0.7, 26); c.fillText("FUTURE HOME OF", w / 2, h * 0.2);
+  c.fillStyle = T.primary; c.fillRect(w * 0.15, h * 0.31, w * 0.7, 3);
+  const name = (T.name || "Your Team").toUpperCase(), words = name.split(/\s+/);
+  let lines = [name]; if (words.length > 1) { const mid = Math.ceil(words.length / 2); lines = [words.slice(0, mid).join(" "), words.slice(mid).join(" ")]; }
+  c.fillStyle = "#fff";
+  const sz = Math.min(...lines.map((l) => fitFont(c, l, w * 0.84, lines.length > 1 ? 40 : 48)));
+  c.font = `${sz}px Bungee, Impact, sans-serif`;
+  lines.forEach((l, k) => c.fillText(l, w / 2, h * (lines.length > 1 ? 0.47 + k * 0.21 : 0.55)));
+  c.fillStyle = T.primary; fitFont(c, "BASKETBALL", w * 0.6, 28); c.fillText("BASKETBALL", w / 2, h * 0.88);
+  c.shadowBlur = 0;
+}
+function drawCollegeOverlay(c, T) {
+  // hanging scoreboard: left face, center post, right face
+  quadPanel(c, [546, 87], [702, 58], [715, 190], [562, 203], (c, w, h) => jumboFace(c, w, h, T));
+  quadPanel(c, [752, 58], [858, 100], [830, 208], [745, 188], (c, w, h) => jumboFace(c, w, h, T));
+  c.fillStyle = "#0b0d12"; c.beginPath(); c.moveTo(701, 57); c.lineTo(753, 57); c.lineTo(746, 190); c.lineTo(714, 190); c.closePath(); c.fill();
+  drawLogo(c, 727, 84, 19, 1, T);
+  // wall stripe text and wall logo
+  c.fillStyle = "#f1efe9"; c.fillRect(772, 258, 220, 44);
+  c.fillStyle = T.secondary; c.fillRect(772, 262, 220, 20); c.fillStyle = T.primary; c.fillRect(772, 287, 220, 6);
+  c.fillStyle = "#fff"; c.textAlign = "center"; c.textBaseline = "middle"; fitFont(c, (T.name || "Your Team").toUpperCase(), 200, 20); c.fillText((T.name || "Your Team").toUpperCase(), 882, 273);
+  c.fillStyle = "#f1efe9"; c.beginPath(); c.arc(1036, 280, 36, 0, 7); c.fill();
+  drawLogo(c, 1036, 280, 32, 1, T);
+  // center-court logo, flattened by the camera angle
+  c.save(); c.translate(752, 501); c.scale(1, 0.21); drawLogo(c, 0, 0, 86, 0.95, T); c.restore();
+}
 let cutDone = null, cutTimers = [];
 const cutOpen = () => !$("#cut").hidden;
 function playCutscene(i, after) {
   const cs = CUTSCENES[i];
   if (!cs || S.set.anim === false) return after();
   const el = $("#cut"), T = S.team, name = (T.name || "Your Team").toUpperCase();
-  el.innerHTML = `<div class="frame"><div class="pan"><img src="${cs.img}" alt="">${cs.banner ? `<div class="banner"><canvas width="160" height="160"></canvas><div><span class="b1">Future home of the</span><span class="b2">${esc(name)}</span><span class="b1">New ${esc(COURTS[i].name.replace(/^High School /, ""))} coming soon</span></div></div>` : ""}</div>
+  el.innerHTML = `<div class="frame${cs.capBottom ? " capb" : ""}"><div class="pan"><img src="${cs.img}" alt="">${cs.draw ? `<canvas class="ov" width="1376" height="768"></canvas>` : ""}${cs.banner ? `<div class="banner"><canvas width="160" height="160"></canvas><div><span class="b1">Future home of the</span><span class="b2">${esc(name)}</span><span class="b1">New ${esc(COURTS[i].name.replace(/^High School /, ""))} coming soon</span></div></div>` : ""}</div>
     <div class="cap cap1"><small>${esc(cs.top)}</small><b style="font-size:2.6cqw">${esc(cs.sub)}</b></div>
     <div class="cap cap2"><small>Court upgrade</small><b>${esc(COURTS[i].name)}</b></div></div>
     <button class="btn skip" data-cut="skip">Skip ›</button>`;
   const cn = el.querySelector(".banner canvas"); if (cn) { const c = cn.getContext("2d"); drawLogo(c, 80, 80, 76); }
+  const ov = el.querySelector("canvas.ov"); if (ov) cs.draw(ov.getContext("2d"), T);
   el.hidden = false; requestAnimationFrame(() => el.classList.add("show"));
   cutDone = after; SND.buy();
   const at = (ms, fn) => cutTimers.push(setTimeout(fn, ms));
