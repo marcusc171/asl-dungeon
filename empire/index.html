@@ -124,19 +124,6 @@ input[type=color]{width:56px;height:44px;border:1px solid var(--line);border-rad
 .opt.wrong{background:var(--bad);color:#2a0505;border-color:var(--bad)}
 .opt:disabled{cursor:default}
 .fb{margin:0;min-height:1.5em;font-weight:700}
-.meter{display:flex;align-items:center;gap:10px}
-.meter .lbl{font-family:Bungee,system-ui,sans-serif;font-size:13px;letter-spacing:.04em;color:var(--muted);min-width:96px}
-.meter .bar{position:relative;flex:1;height:22px;border-radius:999px;background:var(--card2);border:2px solid var(--line);overflow:hidden}
-.meter .zone{position:absolute;z-index:1;top:0;bottom:0;left:66%;width:18%;background:rgba(46,204,113,.22);border-left:2px solid var(--good);border-right:2px solid var(--good)}
-.meter .over{position:absolute;top:0;bottom:0;left:84%;right:0;background:rgba(231,76,60,.18)}
-.meter .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ffd54a,#ff9f1a);border-radius:999px}
-.meter.green .fill{background:linear-gradient(90deg,#ffd54a,var(--good))}
-.meter.green .bar{border-color:var(--good);box-shadow:0 0 14px rgba(46,204,113,.7)}
-.meter.green .lbl{color:var(--good)}
-.meter.red .fill{background:linear-gradient(90deg,#ffd54a,#ff9f1a 60%,var(--bad) 84%)}
-.meter.red .bar{border-color:var(--bad);box-shadow:0 0 14px rgba(231,76,60,.7);animation:shake .3s}
-.meter.red .lbl{color:var(--bad)}
-@keyframes shake{25%{transform:translateX(-4px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
 .fb .g{color:var(--muted);font-weight:500}
 .editor{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:560px){.editor{grid-template-columns:170px minmax(0,1fr)}}
@@ -279,6 +266,8 @@ const SND = {
   wrong: () => tone(210, 0.28, "sawtooth", 0.05, 0.7),
   buy: () => { tone(523, 0.1, "triangle", 0.1); tone(659, 0.1, "triangle", 0.1, 0, 0.08); tone(784, 0.16, "triangle", 0.1, 0, 0.16); },
   bounce: () => tone(120, 0.08, "sine", 0.12, 0.6),
+  green: () => { tone(784, 0.09, "triangle", 0.09); tone(1175, 0.16, "triangle", 0.09, 0, 0.07); },
+  over: () => tone(260, 0.2, "square", 0.04, 0.6),
 };
 
 /* ================= court geometry ================= */
@@ -473,7 +462,7 @@ function resize() {
 }
 const ro = new ResizeObserver(resize); ro.observe(cv);
 
-let balls = [], shots = [], texts = [], npcs = [], spawnT = 0.4, ledX = 0, flashes = [];
+let balls = [], shots = [], texts = [], npcs = [], meters = [], spawnT = 0.4, ledX = 0, flashes = [];
 
 function spawnBall(forceGold) {
   if (balls.length >= maxBalls()) return false;
@@ -543,6 +532,7 @@ function update(dt) {
   // rack ball drop physics
   balls.forEach((b) => { if (b.z > 0 || b.vz !== 0) { b.vz -= 1500 * dt; b.z += b.vz * dt; if (b.z <= 0) { b.z = 0; b.vz = Math.abs(b.vz) > 160 ? -b.vz * 0.42 : 0; } } });
   // hoops
+  updateMeters(dt);
   HOOPS.forEach((h) => { h.swish = Math.max(0, h.swish - dt * 1.4); h.shake = Math.max(0, h.shake - dt * 2.5); });
   // npcs
   npcs.forEach((n) => {
@@ -628,6 +618,7 @@ function draw(now) {
     drawBall(c, b.x, b.y - b.z, 20 * V, b.rot, b.gold);
     if (b.gold) { c.fillStyle = "#fff6c2"; c.save(); c.translate(b.x + 18, b.y - b.z - 18); c.rotate(tt * 2); star(c, 7 + pulse * 3); c.restore(); }
   });
+  meters.forEach((m) => drawMeter(c, m, V));
   // npcs sorted by depth
   [...npcs].sort((a, b) => a.y - b.y).forEach((n) => {
     const pose = n.state === "walk" ? "walk" : n.state;
@@ -730,25 +721,8 @@ function openQuestion(ball) {
     <div class="row"><button class="btn" data-q="replay">Replay (1 left)</button><button class="btn" data-q="slow" aria-pressed="false">Slow motion</button></div>
     <p class="prompt">${prompt}</p>
     <div class="ans ${q.type === "sent" ? "one" : ""}">${q.options.map((o, i) => `<button class="opt" data-a="${i}"><kbd>${i + 1}</kbd><span>${esc(o)}</span></button>`).join("")}</div>
-    <div class="meter" id="meter" aria-hidden="true"><span class="lbl">Shot meter</span><div class="bar"><div class="zone"></div><div class="over"></div><div class="fill"></div></div></div>
     <p class="fb" id="fb" aria-live="polite"></p>`, "question");
   const v = $("#qv"); v.src = q.clip; v.play().catch(() => {});
-}
-/* Shot meter: a right answer charges up and stops in the green; a wrong one overshoots into the red. */
-function runMeter(ok) {
-  const m = $("#meter"); if (!m) return;
-  const fill = m.querySelector(".fill"), lbl = m.querySelector(".lbl");
-  const target = ok ? 0.72 + Math.random() * 0.08 : 1, dur = ok ? 620 : 420, t0 = performance.now();
-  const ease = (t) => 1 - Math.pow(1 - t, 3);
-  lbl.textContent = "Charging…";
-  const step = (now) => {
-    if (!m.isConnected) return;
-    const t = Math.min(1, (now - t0) / dur);
-    fill.style.width = (ease(t) * target * 100).toFixed(1) + "%";
-    if (t < 1) return requestAnimationFrame(step);
-    m.classList.add(ok ? "green" : "red"); lbl.textContent = ok ? "Green!" : "Too far!";
-  };
-  requestAnimationFrame(step);
 }
 function record(q, ok) {
   const bag = q.type === "sent" ? S.ss : q.type === "spell" ? S.fs : S.ws, id = q.target.id;
@@ -761,14 +735,13 @@ function answer(i) {
   record(q, ok);
   const gloss = q.type === "spell" ? q.target.gloss : q.target.gloss || "";
   const fb = $("#fb");
-  runMeter(ok);
   if (ok) {
     S.streak++; S.best = Math.max(S.best, S.streak); S.st.right++;
     const coins = coinsFor(ball.gold); Q.ok = true; Q.coins = coins;
     fb.innerHTML = `Swish! <span class="g">${esc(gloss)}</span>`;
     const ms = { 3: "Heating up! ×1.5", 5: "Streak ×2", 10: "ON FIRE! ×3", 15: "Unstoppable! ×4", 25: "Legendary! ×5" }[S.streak];
     if (ms) setTimeout(() => toast(ms), 900);
-    Q.timer = setTimeout(() => finish("make", coins), 1250);
+    Q.timer = setTimeout(() => finish("make", coins), 750);
   } else {
     S.st.wrong++; SND.wrong();
     let note = "Streak reset.";
@@ -782,8 +755,51 @@ function answer(i) {
 function finish(outcome, coins) {
   if (!Q) return; clearTimeout(Q.timer);
   const { ball } = Q; Q = null; closeModal();
-  balls = balls.filter((b) => b !== ball);
-  launch({ x: ball.x, y: ball.y, z: 0 }, nearestHoop(ball.x, ball.y), outcome, { coins, gold: ball.gold, you: true });
+  startMeter(ball, outcome, coins);
+}
+
+/* Shot meter on the court: a right answer charges up and stops in the green; a wrong one overshoots into the red. */
+const METER = { lo: 0.66, hi: 0.84 };
+function startMeter(ball, outcome, coins) {
+  const ok = outcome === "make";
+  meters.push({ ball, outcome, coins, ok, t: 0, dur: ok ? 0.62 : 0.5, hold: 0.38, target: ok ? rand(0.71, 0.79) : 1, shake: 0, done: false });
+}
+function updateMeters(dt) {
+  meters = meters.filter((m) => {
+    m.t += dt;
+    if (!m.done && m.t >= m.dur) {
+      m.done = true; const b = m.ball;
+      if (m.ok) { addText(b.x, b.y - 130 * Math.min(1.7, Math.max(1, 0.5 / cssScale)), "GREEN!", "#3ccf7a", 38, 0.9); SND.green(); }
+      else { m.shake = 0.3; SND.over(); addText(b.x, b.y - 130 * Math.min(1.7, Math.max(1, 0.5 / cssScale)), "TOO FAR!", "#ff5d5d", 38, 0.9); }
+    }
+    m.shake = Math.max(0, m.shake - dt);
+    if (m.t < m.dur + m.hold) return true;
+    const b = m.ball; balls = balls.filter((x) => x !== b);
+    launch({ x: b.x, y: b.y, z: 0 }, nearestHoop(b.x, b.y), m.outcome, { coins: m.coins, gold: b.gold, you: true });
+    return false;
+  });
+}
+function drawMeter(c, m, V) {
+  const b = m.ball, h = 190 * V, w = 28 * V;
+  const side = b.x > W / 2 ? -1 : 1; // put the meter on the side facing mid-court
+  const x = b.x + side * 58 * V - w / 2 + (m.shake > 0 ? Math.sin(m.t * 90) * 5 : 0), y = b.y - b.z - h / 2 - 10 * V;
+  const e = Math.min(1, m.t / m.dur), fillP = (1 - Math.pow(1 - e, 3)) * m.target;
+  const glow = m.done ? (m.ok ? "#3ccf7a" : "#ff5d5d") : null;
+  c.save();
+  c.fillStyle = "rgba(10,12,16,.82)"; rrect(c, x - 4 * V, y - 4 * V, w + 8 * V, h + 8 * V, (w + 8 * V) / 2); c.fill();
+  if (glow) { c.shadowColor = glow; c.shadowBlur = 18; }
+  c.strokeStyle = glow || "rgba(255,255,255,.8)"; c.lineWidth = 3; rrect(c, x - 4 * V, y - 4 * V, w + 8 * V, h + 8 * V, (w + 8 * V) / 2); c.stroke();
+  c.shadowBlur = 0;
+  c.beginPath(); rrect(c, x, y, w, h, w / 2); c.clip();
+  c.fillStyle = "rgba(255,93,93,.22)"; c.fillRect(x, y, w, h * (1 - METER.hi));
+  c.fillStyle = "rgba(60,207,122,.25)"; c.fillRect(x, y + h * (1 - METER.hi), w, h * (METER.hi - METER.lo));
+  const fh = h * fillP, g = c.createLinearGradient(0, y + h, 0, y);
+  g.addColorStop(0, "#ffd54a"); g.addColorStop(METER.lo, "#ff9f1a");
+  g.addColorStop(METER.hi, m.done && m.ok ? "#3ccf7a" : "#ff9f1a"); g.addColorStop(1, "#ff5d5d");
+  c.fillStyle = m.done ? (m.ok ? "#3ccf7a" : "#ff4040") : g; c.fillRect(x, y + h - fh, w, fh);
+  c.strokeStyle = "#3ccf7a"; c.lineWidth = 2;
+  for (const p of [METER.lo, METER.hi]) { c.beginPath(); c.moveTo(x, y + h * (1 - p)); c.lineTo(x + w, y + h * (1 - p)); c.stroke(); }
+  c.restore();
 }
 function passQ() {
   if (!Q) return;
@@ -986,7 +1002,7 @@ function confirmReset() {
 $("#dialog").addEventListener("click", (e) => {
   const x = e.target.closest("[data-x]"); if (!x) return;
   if (x.dataset.x === "close") closeModal();
-  else if (x.dataset.x === "reset") { try { localStorage.removeItem(KEY); } catch (er) {} S = fresh(); balls = []; shots = []; npcs = []; applyTheme(); closeModal(); renderPanel(); intro(); }
+  else if (x.dataset.x === "reset") { try { localStorage.removeItem(KEY); } catch (er) {} S = fresh(); balls = []; shots = []; npcs = []; meters = []; applyTheme(); closeModal(); renderPanel(); intro(); }
   else if (x.dataset.x === "tipoff") {
     S.team.name = ($("#inName").value.trim() || "Hoop Squad").slice(0, 22); applyTheme(); save(); closeModal(); renderPanel(); toast(`Tip-off! Go ${S.team.name}!`);
   }
