@@ -109,6 +109,14 @@ input[type=color]{width:56px;height:44px;border:1px solid var(--line);border-rad
 .dialog h2{font-size:24px}
 .q-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .q-head .val{color:var(--gold);font-weight:800}
+.sclock{display:inline-flex;align-items:center;gap:6px;background:#0a0a0a;border:2px solid #3a3a3a;border-radius:8px;padding:2px 8px;font-family:Bungee,Impact,sans-serif;color:#ff4b3a;text-shadow:0 0 8px rgba(255,75,58,.7)}
+.sclock b{font-size:22px;font-weight:400;min-width:2ch;text-align:right;font-variant-numeric:tabular-nums}
+.sclock small{font-family:Rubik,sans-serif;font-size:10px;font-weight:800;color:#9aa;text-shadow:none;letter-spacing:.06em;line-height:1.05}
+.sclock.wait b{color:#777;text-shadow:none}
+.sclock.low{border-color:#ff4b3a;animation:sc .5s infinite alternate}
+@keyframes sc{to{background:#3a0b07}}
+.clockbar{height:6px;border-radius:999px;background:var(--card2);overflow:hidden;margin-top:-4px}
+.clockbar i{display:block;height:100%;width:100%;background:#ff4b3a;transform-origin:left}
 .q-tag{font-size:13px;font-weight:800;padding:4px 10px;border-radius:999px;background:var(--card2);border:1px solid var(--line)}
 .q-tag.gold{background:var(--gold);color:#241a00;border-color:transparent}
 .q-tag.spell{background:#2a9df4;color:#04121f;border-color:transparent}
@@ -214,7 +222,7 @@ const gapAt = (l) => 7.2 * Math.pow(0.86, l);
 const KEY = "aslHoopEmpire.v1";
 function fresh() {
   return { coins: 0, earned: 0, team: { name: "", primary: "#f26b1d", secondary: "#13294b" }, up: { rack: 0, value: 0, spawn: 0 }, court: 0, players: [],
-    streak: 0, best: 0, pw: { hot: 0, shield: 0, gold: 0, frenzy: 0 }, set: { units: [2, 3, 4], spell: true, sent: true, sound: true },
+    streak: 0, best: 0, pw: { hot: 0, shield: 0, gold: 0, frenzy: 0 }, set: { units: [2, 3, 4], spell: true, sent: true, sound: true, clock: true },
     st: { right: 0, wrong: 0, npc: 0 }, ws: {}, ss: {}, fs: {}, nextId: 1 };
 }
 let S = fresh();
@@ -531,6 +539,7 @@ function shotEvent(s, ev) {
 
 function update(dt) {
   // power-up timers
+  tickClock(dt);
   if (S.pw.hot > 0) S.pw.hot = Math.max(0, S.pw.hot - dt);
   if (teamT > 0) teamT = Math.max(0, teamT - dt);
   if (S.pw.frenzy > 0 && teamT > 0) S.pw.frenzy = Math.max(0, S.pw.frenzy - dt); // Frenzy only runs down while the team is playing
@@ -727,16 +736,39 @@ function openQuestion(ball) {
   if (Q || modalOpen() || !ball || ball.locked) return;
   ac(); ball.locked = true;
   const q = buildQuestion(ball.gold); Q = { ball, q, answered: false, timer: 0 };
+  if (S.set.clock !== false) { const t = clockFor(S.streak, q.type); Q.clock = { left: t, max: t, age: 0, started: false, shown: -1 }; }
   const label = q.type === "sent" ? "Golden ball · sentence" : q.type === "spell" ? "Fingerspelling" : ball.gold ? "Golden ball · word" : "Word sign";
   const prompt = q.type === "sent" ? "What does this sentence mean?" : q.type === "spell" ? "What word is fingerspelled? Read every letter." : "What does this sign mean?";
   openModal(`
-    <div class="q-head"><span class="q-tag ${ball.gold ? "gold" : q.type === "spell" ? "spell" : ""}">${label}</span><span class="val">${fmt(coinsFor(ball.gold, S.streak + 1))} coins if you sink it</span><span class="spacer"></span><button class="btn" data-q="pass">Pass</button></div>
+    <div class="q-head"><span class="q-tag ${ball.gold ? "gold" : q.type === "spell" ? "spell" : ""}">${label}</span><span class="val">${fmt(coinsFor(ball.gold, S.streak + 1))} coins if you sink it</span><span class="spacer"></span>${Q.clock ? `<span class="sclock wait" id="sclock" title="Shot clock: starts when the video ends"><small>SHOT<br>CLOCK</small><b>${Q.clock.max}</b></span>` : ""}<button class="btn" data-q="pass">Pass</button></div>
+    ${Q.clock ? `<div class="clockbar" id="clockbar"><i></i></div>` : ""}
     <div class="vid"><video id="qv" muted playsinline autoplay preload="auto"></video></div>
     <div class="row"><button class="btn" data-q="replay">Replay (1 left)</button><button class="btn" data-q="slow" aria-pressed="false">Slow motion</button></div>
     <p class="prompt">${prompt}</p>
     <div class="ans ${q.type === "sent" ? "one" : ""}">${q.options.map((o, i) => `<button class="opt" data-a="${i}"><kbd>${i + 1}</kbd><span>${esc(o)}</span></button>`).join("")}</div>
     <p class="fb" id="fb" aria-live="polite"></p>`, "question");
   const v = $("#qv"); v.src = q.clip; v.play().catch(() => {});
+}
+/* Shot clock: time to answer shrinks as the streak grows. It only runs while the video is not playing. */
+function clockFor(streak, type) {
+  const base = streak >= 25 ? 6 : streak >= 15 ? 7 : streak >= 10 ? 8 : streak >= 5 ? 10 : streak >= 3 ? 12 : 15;
+  return base + (type === "sent" ? 4 : 0);
+}
+function tickClock(dt) {
+  if (!Q || Q.answered || !Q.clock) return;
+  const C = Q.clock, v = $("#qv"); C.age += dt;
+  if (!C.started && (C.age > 8 || (v && v.ended))) C.started = true;
+  if (!C.started) return;
+  if (v && !v.paused && !v.ended) return; // paused while the sign is playing (first view or replay)
+  C.left = Math.max(0, C.left - dt);
+  const el = $("#sclock"), bar = $("#clockbar i"); if (!el) return;
+  const shown = Math.ceil(C.left);
+  if (C.shown !== shown) {
+    C.shown = shown; el.querySelector("b").textContent = shown; el.classList.remove("wait"); el.classList.toggle("low", C.left <= 3);
+    if (C.left <= 3 && C.left > 0) tone(1400, 0.05, "square", 0.04);
+  }
+  if (bar) bar.style.transform = `scaleX(${C.left / C.max})`;
+  if (C.left <= 0) answer(-1);
 }
 function wakeTeam() { if (npcs.length && teamT <= 0) setTimeout(() => toast("Your team is back on the court!"), 400); teamT = TEAM_ACTIVE; }
 function record(q, ok) {
@@ -745,7 +777,7 @@ function record(q, ok) {
 }
 function answer(i) {
   if (!Q || Q.answered) return; Q.answered = true;
-  const { q, ball } = Q, ok = i === q.answer;
+  const { q, ball } = Q, ok = i === q.answer, late = i < 0;
   document.querySelectorAll(".opt").forEach((b, j) => { b.disabled = true; if (j === q.answer) b.classList.add("right"); else if (j === i) b.classList.add("wrong"); });
   record(q, ok);
   const gloss = q.type === "spell" ? q.target.gloss : q.target.gloss || "";
@@ -761,7 +793,7 @@ function answer(i) {
     S.st.wrong++; SND.wrong(); wakeTeam();
     let note = "Streak reset.";
     if (S.pw.shield > 0) { S.pw.shield--; note = "Streak Shield saved your streak."; } else S.streak = 0;
-    fb.innerHTML = `It was <b>${esc(q.options[q.answer])}</b> <span class="g">${esc(gloss)} · ${note}</span> <button class="btn pri" data-q="go" style="margin-left:6px">Got it</button>`;
+    fb.innerHTML = `${late ? "Shot clock violation! " : ""}It was <b>${esc(q.options[q.answer])}</b> <span class="g">${esc(gloss)} · ${note}</span> <button class="btn pri" data-q="go" style="margin-left:6px">Got it</button>`;
     Q.timer = setTimeout(() => finish(Math.random() < 0.65 ? "rim" : "air", 0), 5000);
     $("#fb [data-q=go]").focus();
   }
@@ -914,6 +946,7 @@ function renderPanel() {
       <div class="field"><label>Units on the court</label>${[2, 3, 4].map((u) => `<label class="check"><input type="checkbox" data-unit="${u}" ${S.set.units.includes(u) ? "checked" : ""}> Unit ${u}</label>`).join("")}</div>
       <label class="check"><input type="checkbox" id="sSpell" ${S.set.spell ? "checked" : ""}> Fingerspelling questions</label>
       <label class="check"><input type="checkbox" id="sSent" ${S.set.sent ? "checked" : ""}> Golden balls ask full sentences</label>
+      <label class="check"><input type="checkbox" id="sClock" ${S.set.clock !== false ? "checked" : ""}> Shot clock (less time as the streak grows)</label>
       <label class="check"><input type="checkbox" id="sSound" ${S.set.sound ? "checked" : ""}> Sound effects</label>
       <p class="hint">${poolWords().length} signs, ${S.set.spell ? SPELL.length : 0} fingerspelled words and ${S.set.sent ? poolSents().length : 0} sentences in play.</p>
       <button class="btn danger" data-act="reset">Reset all progress</button>`;
@@ -955,7 +988,7 @@ $("#panel").addEventListener("input", (e) => {
 $("#panel").addEventListener("change", (e) => {
   const t = e.target;
   if (t.dataset.unit) { const u = +t.dataset.unit; S.set.units = t.checked ? [...new Set([...S.set.units, u])].sort() : S.set.units.filter((x) => x !== u); if (!S.set.units.length) { S.set.units = [u]; t.checked = true; toast("Keep at least one unit on"); } }
-  else if (t.id === "sSpell") S.set.spell = t.checked; else if (t.id === "sSent") S.set.sent = t.checked; else if (t.id === "sSound") S.set.sound = t.checked;
+  else if (t.id === "sSpell") S.set.spell = t.checked; else if (t.id === "sSent") S.set.sent = t.checked; else if (t.id === "sSound") S.set.sound = t.checked; else if (t.id === "sClock") S.set.clock = t.checked;
   else if (t.id === "tName" || t.id === "cP" || t.id === "cS") { renderPanel(); }
   save(); if (tab === "settings") renderPanel();
 });
