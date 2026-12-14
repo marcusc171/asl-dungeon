@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASL Kitchen</title>
+<meta name="claude:search" content="A restaurant management and cooking game for reviewing American Sign Language. Players name their restaurant and pick a type (diner, pizzeria, taqueria, bakery cafe or noodle house). Customers order dishes from a daily menu at breakfast, lunch and dinner; every cooking step is a sign, fingerspelling or sentence clip, and answering faster makes better food, bigger payments, tips and reputation. Money buys tables, a faster stove, fresh ingredients, decor, a neon sign and new recipes, and the game runs in days and weeks.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#120f0d;--card:#1d1916;--card2:#28221e;--line:#3a322b;--ink:#f6f0e8;--muted:#b3a89c;--p:#d6283b;--on-p:#fff;--gold:#f7c948;--good:#3ccf7a;--bad:#ff5d5d;--blue:#4aa8ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit}
+h1,h2,h3{font-family:Bungee,Impact,sans-serif;font-weight:400;line-height:1.05;margin:0}
+.top{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;max-width:1400px;margin:0 auto;padding:14px 16px 8px}
+.top h1{font-size:clamp(26px,4vw,40px);color:var(--p)}
+.top p{margin:0;color:var(--muted)}
+.wrap{max-width:1400px;margin:0 auto;padding:0 16px 32px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1020px){.wrap{grid-template-columns:minmax(0,1fr) 380px}}
+.game{display:grid;gap:10px;align-content:start}
+.hud{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px}
+.hud .nm b{font-family:Bungee,sans-serif;font-weight:400;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px;display:block}
+.hud small{display:block;color:var(--muted);font-size:13px}
+.cash b{font-family:Bungee,sans-serif;font-weight:400;font-size:24px;color:var(--good);transition:transform .15s;display:inline-block}
+.cash b.bump{transform:scale(1.18)}
+.stars{color:var(--gold);font-size:18px;letter-spacing:1px;white-space:nowrap}
+.stars i{font-style:normal;color:#4b4138}
+.meals{display:flex;gap:4px}
+.meals span{font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--card2);border:1px solid var(--line);color:var(--muted)}
+.meals span.done{color:var(--good);border-color:transparent}
+.meals span.now{background:var(--p);color:var(--on-p);border-color:transparent}
+.spacer{flex:1}
+.go{background:var(--p);color:var(--on-p);border:0;border-radius:10px;padding:10px 14px;font-weight:800;cursor:pointer;min-height:44px}
+.go:disabled{opacity:.45;cursor:not-allowed}
+kbd{font:700 12px Rubik,sans-serif;background:rgba(0,0,0,.25);border-radius:5px;padding:1px 6px;margin-left:6px}
+.stage{position:relative;border-radius:16px;overflow:hidden;background:#000;box-shadow:0 10px 40px rgba(0,0,0,.45)}
+canvas#cv{display:block;width:100%;aspect-ratio:16/9;touch-action:manipulation}
+.toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(16,12,10,.9);border:1px solid var(--p);color:var(--ink);padding:8px 14px;border-radius:999px;font-weight:700;pointer-events:none;opacity:0;transition:opacity .3s;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
+.toast.show{opacity:1}
+.rail{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;min-height:76px;align-items:stretch}
+.rail .empty{color:var(--muted);font-size:14px;align-self:center;padding:0 6px}
+.ticket{flex:none;width:170px;background:#fbf6ea;color:#2a2018;border:0;border-radius:6px 6px 10px 10px;padding:8px 10px;text-align:left;cursor:pointer;display:grid;gap:2px;box-shadow:0 3px 0 rgba(0,0,0,.35);border-top:6px solid var(--p)}
+.ticket b{font-weight:800;font-size:15px;line-height:1.2}
+.ticket small{font-size:12px;color:#6b5c4d}
+.ticket.vip{border-top-color:var(--gold)}
+.ticket.critic{border-top-color:#111}
+.ticket:disabled{opacity:.55;cursor:wait}
+.ticket:hover:not(:disabled){transform:translateY(-2px)}
+.hint{color:var(--muted);font-size:14px;margin:0}
+.side{display:grid;gap:10px;align-content:start}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{flex:none;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-weight:700;cursor:pointer;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--p);color:var(--on-p);border-color:transparent}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:12px}
+.panel h2{font-size:20px}
+.panel h3{font-size:15px;color:var(--p)}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;background:var(--card2);border-radius:12px;padding:10px 12px}
+.item b{font-weight:800}
+.item p{margin:0;color:var(--muted);font-size:14px;grid-column:1}
+.item .lv{font-size:13px;color:var(--muted);font-weight:500;margin-left:6px}
+.buy{grid-row:1/span 2;grid-column:2;background:var(--good);color:#04210f;border:0;border-radius:10px;padding:8px 12px;font-weight:800;cursor:pointer;min-height:44px;white-space:nowrap}
+.buy:disabled{background:#3d362f;color:#8e857b;cursor:not-allowed}
+.btn{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer;min-height:44px}
+.btn.pri{background:var(--p);color:var(--on-p);border-color:transparent}
+.btn.danger{border-color:var(--bad);color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.dish{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:2px 10px;align-items:center;background:var(--card2);border-radius:12px;padding:8px 10px}
+.dish .ic{font-size:28px;grid-row:1/span 2;text-align:center}
+.dish b{font-weight:800}
+.dish p{margin:0;color:var(--muted);font-size:13px;grid-column:2}
+.dish .pr{grid-row:1/span 2;grid-column:3;font-weight:800;color:var(--good);text-align:right}
+.dish .buy{grid-column:3}
+.dish.off{opacity:.6}
+.tag{display:inline-block;font-size:11px;font-weight:800;padding:1px 7px;border-radius:999px;background:var(--p);color:var(--on-p);margin-left:4px;vertical-align:2px}
+.tag.gold{background:var(--gold);color:#241a00}
+.tag.blue{background:var(--blue);color:#03182b}
+.field{display:grid;gap:4px}
+.field label{font-size:14px;color:var(--muted);font-weight:700}
+input[type=text]{font:inherit;font-size:16px;background:#14110f;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+.check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+.check input{width:22px;height:22px;accent-color:var(--p)}
+.missed{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--card2);border-radius:10px;padding:8px 10px}
+.missed small{display:block;color:var(--muted)}
+.statrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.statrow div{background:var(--card2);border-radius:10px;padding:8px;text-align:center}
+.statrow b{display:block;font-family:Bungee,sans-serif;font-weight:400;font-size:20px}
+.statrow small{color:var(--muted);font-size:13px}
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(8,6,4,.74);display:grid;place-items:center;padding:12px;z-index:20;overflow:auto}
+.modal[hidden]{display:none}
+.dialog{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;width:min(620px,100%);display:grid;gap:12px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.dialog.wide{width:min(860px,100%)}
+.dialog h2{font-size:24px}
+.q-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.q-head .dn{font-weight:800;font-size:18px}
+.q-tag{font-size:13px;font-weight:800;padding:4px 10px;border-radius:999px;background:var(--card2);border:1px solid var(--line)}
+.q-tag.spell{background:var(--blue);color:#04121f;border-color:transparent}
+.q-tag.sent{background:var(--gold);color:#241a00;border-color:transparent}
+.q-tag.vip{background:var(--gold);color:#241a00;border-color:transparent}
+.q-tag.critic{background:#000;color:#fff;border-color:#fff}
+.steps{display:flex;gap:6px;flex-wrap:wrap}
+.steps span{font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--card2);border:1px solid var(--line);color:var(--muted)}
+.steps span.now{border-color:var(--p);color:var(--ink)}
+.vid{border-radius:12px;overflow:hidden;background:#000;aspect-ratio:16/9;display:grid;place-items:center;max-height:42vh}
+.vid video{width:100%;height:100%;object-fit:contain;display:block}
+.timer{display:grid;gap:4px}
+.tbar{position:relative;height:20px;border-radius:999px;overflow:hidden;display:flex;background:#0f0d0b}
+.tbar i{display:block;height:100%}
+.tbar .eat{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(10,8,6,.78);border-right:3px solid #fff}
+.tbar.wait{opacity:.45}
+.tlab{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:700}
+.tlab .g{color:var(--muted);font-weight:500}
+.prompt{margin:0;font-weight:700;font-size:18px}
+.ans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ans.one{grid-template-columns:minmax(0,1fr)}
+.opt{background:var(--card2);border:2px solid var(--line);border-radius:12px;padding:12px;text-align:left;cursor:pointer;font-weight:700;font-size:17px;min-height:52px;display:flex;align-items:center;gap:8px}
+.opt kbd{margin:0;background:var(--line)}
+.opt:hover:not(:disabled){border-color:var(--p)}
+.opt.right{background:var(--good);color:#04210f;border-color:var(--good)}
+.opt.wrong{background:var(--bad);color:#2a0505;border-color:var(--bad)}
+.opt:disabled{cursor:default}
+.fb{margin:0;min-height:1.5em;font-weight:700}
+.fb .g{color:var(--muted);font-weight:500}
+.served{display:grid;justify-items:center;text-align:center;gap:6px;padding:6px 0}
+.served .big{font-size:64px;line-height:1}
+.served .st{font-size:34px;color:var(--gold);letter-spacing:3px}
+.served .st i{font-style:normal;color:#4b4138}
+.lines{display:grid;gap:4px;width:min(360px,100%)}
+.lines div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--line);padding:2px 0}
+.lines div b{color:var(--good)}
+.lines div.neg b{color:var(--bad)}
+.types{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.type{background:var(--card2);border:2px solid var(--line);border-radius:14px;padding:10px;text-align:left;cursor:pointer;display:grid;gap:4px;align-content:start}
+.type .ic{font-size:34px;line-height:1}
+.type b{font-size:16px}
+.type small{color:var(--muted);font-size:13px;line-height:1.35}
+.type[aria-pressed=true]{border-color:var(--tc);box-shadow:0 0 0 2px var(--tc) inset}
+.sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.sum div{background:var(--card2);border-radius:10px;padding:8px;text-align:center}
+.sum b{display:block;font-family:Bungee,sans-serif;font-weight:400;font-size:20px}
+.sum small{color:var(--muted);font-size:13px}
+@media(max-width:560px){.sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>ASL Kitchen</h1>
+  <p>Read the sign, cook the dish. Faster answers make better food.</p>
+</header>
+<main class="wrap">
+  <section class="game">
+    <div class="hud">
+      <div class="nm"><b id="hName">Your Restaurant</b><small id="hType">Diner</small></div>
+      <div><b id="hDay" style="font-weight:800">Week 1 · Monday</b><div class="meals" id="hMeals"></div></div>
+      <div class="cash"><b id="hMoney">$0</b><small>money</small></div>
+      <div><div class="stars" id="hStars"></div><small id="hRep">Brand new</small></div>
+      <span class="spacer"></span>
+      <button class="go" id="mainBtn">Open for Breakfast<kbd>Space</kbd></button>
+    </div>
+    <div class="stage"><canvas id="cv" aria-label="Your restaurant's dining room. Customers sit at tables and show what they ordered."></canvas><div class="toast" id="toast"></div></div>
+    <div class="rail" id="rail" aria-label="Order tickets"></div>
+    <p class="hint">Click a ticket or a customer to cook their order. Each cooking step is one question. Sign words start the timer right away; fingerspelling and sentences start it after the clip plays once. One replay per clip. Progress saves on this device.</p>
+  </section>
+  <aside class="side">
+    <nav class="tabs" role="tablist" id="tabs">
+      <button role="tab" data-tab="menu" aria-selected="true">Menu</button>
+      <button role="tab" data-tab="ups" aria-selected="false">Upgrades</button>
+      <button role="tab" data-tab="recipes" aria-selected="false">Recipes</button>
+      <button role="tab" data-tab="review" aria-selected="false">Review</button>
+      <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+    </nav>
+    <div class="panel" id="panel"></div>
+  </aside>
+</main>
+<div class="modal" id="modal" hidden><div class="dialog" id="dialog" role="dialog" aria-modal="true"></div></div>
+<script src="../js/data.js"></script>
+<script>
+{
+/* =====================================================================
+   TUNE: timing and money. Seconds are counted from when the timer starts:
+   right away for word signs, after one full play for fingerspelling and sentences.
+   ===================================================================== */
+const TUNE = {
+  windows: { word: [3, 5.5, 9], spell: [3.5, 6.5, 10.5], sent: [4.5, 8, 12] }, // Perfect / Great / Good cut-offs; slower = Slow
+  stoveStep: 0.4,          // seconds added to every window per Pro Stove level
+  spellChance: 0.2,        // chance a normal cooking step is fingerspelling
+  sentChance: 0.08,        // chance a normal cooking step is a sentence
+  starPay: [0, 0.4, 0.7, 1, 1.3, 1.7], // pay multiplier by stars (0 = sent back)
+  starRep: [-6, -3, -1, 0.5, 1, 1.5],  // reputation change by stars (gains shrink as reputation climbs)
+  specialMult: 1.5, featuredMult: 1.25, vipMult: 2, criticRep: 3,
+  startRep: 30,
+};
+const GRADES = {
+  perfect: { name: "Perfect!", score: 5, col: "#f7c948", note: "Chef's kiss" },
+  great: { name: "Great", score: 4, col: "#3ccf7a", note: "Nicely done" },
+  good: { name: "Good", score: 3, col: "#4aa8ff", note: "Solid" },
+  slow: { name: "Slow", score: 2, col: "#a39486", note: "A bit overcooked" },
+  burnt: { name: "Burnt", score: 0, col: "#ff5d5d", note: "Ruined step" },
+};
+
+/* ================= helpers ================= */
+const W = 1600, H = 900;
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const shuffle = (a, r = Math.random) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const money = (n) => "$" + Math.round(n).toLocaleString("en-US");
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function lum(hex) { const n = parseInt(hex.slice(1), 16); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(n >> 16) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255); }
+const onColor = (hex) => (lum(hex) > 0.35 ? "#111111" : "#ffffff");
+const EMO = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+function rrect(c, x, y, w, h, r) { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); }
+const starStr = (n, of = 5) => "★".repeat(n) + `<i>${"★".repeat(of - n)}</i>`;
+
+const WORDS = window.WORDS || [], SENTS = window.SENTENCES || [];
+const SPELL = (window.FINGERSPELL || []).map((w) => ({ id: w.toLowerCase(), en: w.toUpperCase(), gloss: w.toUpperCase().split("").join("-") }));
+const FOODSPELL = new Set(["PIZZA", "LEMON", "BANANA", "PICKLE", "WAFFLE", "PRETZEL", "KETCHUP", "SANDWICH"]);
+const wordClip = (w) => `../clips/words/${w.id}.mp4`, sentClip = (s) => `../clips/sentences/${s.id}.mp4`, spellClip = (t) => `../clips/fingerspell/${t.id}.mp4`;
+
+/* ================= restaurants & menus =================
+   Each dish: id, n (name), m (b = breakfast, l = lunch, d = dinner), p (price), i (icon), s (cooking steps; one question each).
+   The first two dishes of each meal are on the menu from day one; the rest are recipes to learn. */
+const D = (id, n, m, p, i, s) => ({ id, n, m, p, i, s });
+const TYPES = [
+  { id: "diner", name: "Diner", icon: "🍔", col: "#d6283b", blurb: "Classic all-day American comfort food.", dishes: [
+    D("pancakes", "Pancake Stack", "b", 8, "🥞", ["Mix", "Flip"]), D("eggs", "Bacon & Eggs", "b", 8, "🍳", ["Fry", "Plate"]),
+    D("waffles", "Waffle Tower", "b", 12, "🧇", ["Mix", "Press", "Top"]), D("omelet", "Denver Omelet", "b", 12, "🥚", ["Whisk", "Fold", "Plate"]),
+    D("burger", "Cheeseburger", "l", 10, "🍔", ["Grill", "Stack"]), D("chilidog", "Chili Dog", "l", 9, "🌭", ["Grill", "Top"]),
+    D("tenders", "Chicken Tenders", "l", 13, "🍗", ["Bread", "Fry", "Plate"]), D("club", "Club Sandwich", "l", 13, "🥪", ["Toast", "Stack", "Slice"]),
+    D("mac", "Mac & Cheese", "d", 11, "🧀", ["Boil", "Melt"]), D("shake", "Milkshake", "d", 7, "🥤", ["Scoop", "Blend"]),
+    D("meatloaf", "Meatloaf", "d", 16, "🍖", ["Mix", "Bake", "Slice"]), D("steak", "T-Bone Steak", "d", 19, "🥩", ["Season", "Sear", "Plate"]) ] },
+  { id: "pizza", name: "Pizzeria", icon: "🍕", col: "#2f8f4e", blurb: "Italian kitchen with a wood-fired oven.", dishes: [
+    D("espresso", "Espresso", "b", 5, "☕", ["Grind", "Pull"]), D("cornetto", "Cornetto", "b", 7, "🥐", ["Bake", "Fill"]),
+    D("frittata", "Frittata", "b", 12, "🍳", ["Whisk", "Fill", "Bake"]), D("fruitcup", "Fruit Cup", "b", 7, "🍓", ["Wash", "Slice"]),
+    D("slice", "Cheese Slice", "l", 8, "🍕", ["Stretch", "Bake"]), D("caprese", "Caprese Salad", "l", 9, "🥗", ["Slice", "Drizzle"]),
+    D("sub", "Meatball Sub", "l", 13, "🥖", ["Roll", "Simmer", "Stack"]), D("calzone", "Calzone", "l", 13, "🥟", ["Fill", "Fold", "Bake"]),
+    D("spaghetti", "Spaghetti", "d", 12, "🍝", ["Boil", "Sauce"]), D("garlic", "Garlic Bread", "d", 6, "🧄", ["Butter", "Toast"]),
+    D("pepperoni", "Pepperoni Pizza", "d", 16, "🍕", ["Stretch", "Top", "Bake"]), D("gelato", "Gelato", "d", 8, "🍨", ["Churn", "Scoop"]) ] },
+  { id: "taco", name: "Taqueria", icon: "🌮", col: "#e0457b", blurb: "Tacos, burritos and fresh salsa.", dishes: [
+    D("btaco", "Breakfast Taco", "b", 8, "🌮", ["Scramble", "Fill"]), D("horchata", "Horchata", "b", 5, "🥛", ["Soak", "Blend"]),
+    D("huevos", "Huevos Rancheros", "b", 12, "🍳", ["Fry", "Sauce", "Plate"]), D("churros", "Churros", "b", 10, "🍩", ["Pipe", "Fry", "Sugar"]),
+    D("quesadilla", "Quesadilla", "l", 9, "🧀", ["Fill", "Grill"]), D("elote", "Elote", "l", 7, "🌽", ["Grill", "Season"]),
+    D("pastor", "Tacos al Pastor", "l", 13, "🌮", ["Carve", "Fill", "Top"]), D("burrito", "Burrito", "l", 13, "🌯", ["Fill", "Roll", "Wrap"]),
+    D("chips", "Chips & Salsa", "d", 6, "🌶️", ["Chop", "Fry"]), D("pozole", "Pozole", "d", 12, "🍲", ["Simmer", "Ladle"]),
+    D("enchiladas", "Enchiladas", "d", 16, "🫔", ["Roll", "Sauce", "Bake"]), D("flan", "Flan", "d", 11, "🍮", ["Mix", "Bake", "Chill"]) ] },
+  { id: "bakery", name: "Bakery Café", icon: "🥐", col: "#c2577a", blurb: "Pastries, coffee, soups and sweets.", dishes: [
+    D("croissant", "Croissant", "b", 6, "🥐", ["Fold", "Bake"]), D("latte", "Latte", "b", 5, "☕", ["Pull", "Steam"]),
+    D("muffin", "Blueberry Muffin", "b", 7, "🧁", ["Mix", "Bake"]), D("bagel", "Bagel & Lox", "b", 11, "🥯", ["Toast", "Spread", "Top"]),
+    D("turkey", "Turkey Sandwich", "l", 9, "🥪", ["Slice", "Stack"]), D("soup", "Tomato Soup", "l", 8, "🍅", ["Simmer", "Blend"]),
+    D("pretzel", "Soft Pretzel", "l", 6, "🥨", ["Twist", "Bake"]), D("quiche", "Quiche", "l", 12, "🥧", ["Whisk", "Fill", "Bake"]),
+    D("cookies", "Cookies", "d", 6, "🍪", ["Scoop", "Bake"]), D("cocoa", "Hot Cocoa", "d", 6, "🍫", ["Melt", "Whisk"]),
+    D("cheesecake", "Cheesecake", "d", 13, "🍰", ["Mix", "Bake", "Chill"]), D("cake", "Birthday Cake", "d", 16, "🎂", ["Mix", "Bake", "Frost"]) ] },
+  { id: "noodle", name: "Noodle House", icon: "🍜", col: "#e23b2e", blurb: "Noodles, dumplings, rice and tea.", dishes: [
+    D("porridge", "Rice Porridge", "b", 7, "🍚", ["Simmer", "Top"]), D("greentea", "Green Tea", "b", 4, "🍵", ["Steep", "Pour"]),
+    D("riceball", "Rice Ball", "b", 6, "🍙", ["Shape", "Wrap"]), D("tamago", "Tamago", "b", 10, "🍳", ["Whisk", "Roll", "Slice"]),
+    D("dumplings", "Dumplings", "l", 10, "🥟", ["Fold", "Steam"]), D("friedrice", "Fried Rice", "l", 9, "🥡", ["Wok", "Toss"]),
+    D("springroll", "Spring Rolls", "l", 8, "🥢", ["Roll", "Fry"]), D("sushi", "Sushi Roll", "l", 14, "🍣", ["Roll", "Slice", "Plate"]),
+    D("curry", "Curry Rice", "d", 12, "🍛", ["Simmer", "Plate"]), D("mochi", "Mochi", "d", 7, "🍡", ["Pound", "Shape"]),
+    D("ramen", "Ramen", "d", 15, "🍜", ["Simmer", "Boil", "Top"]), D("bento", "Bento Box", "d", 17, "🍱", ["Cook", "Pack", "Arrange"]) ] },
+];
+const MEALS = [{ id: "b", name: "Breakfast" }, { id: "l", name: "Lunch" }, { id: "d", name: "Dinner" }];
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const DECOR = ["Potted plants", "Framed art", "String lights", "Cozy rug", "Aquarium"];
+const UPS = [
+  { id: "tables", name: "More Tables", max: 5, cost: (l) => Math.round(60 * Math.pow(1.85, l)), desc: (l) => `${3 + l} tables. Guests only come if your reputation brings them${l < 5 ? `. Next: ${4 + l} tables` : ""}.` },
+  { id: "stove", name: "Pro Stove", max: 5, cost: (l) => Math.round(90 * Math.pow(1.9, l)), desc: (l) => `Every speed window is ${(l * TUNE.stoveStep).toFixed(1)}s longer${l < 5 ? `. Next: +${((l + 1) * TUNE.stoveStep).toFixed(1)}s` : ""}.` },
+  { id: "ingred", name: "Fresh Ingredients", max: 10, cost: (l) => Math.round(70 * Math.pow(1.55, l)), desc: (l) => `Dishes sell for +${l * 10}%${l < 10 ? `. Next: +${(l + 1) * 10}%` : ""}.` },
+  { id: "decor", name: "Decor", max: 5, cost: (l) => Math.round(120 * Math.pow(2, l)), desc: (l) => `Tips +${l * 5}% and reputation gains +${l * 10}%.${l < 5 ? ` Next: ${DECOR[l]}.` : ""}` },
+  { id: "sign", name: "Neon Sign", max: 5, cost: (l) => Math.round(150 * Math.pow(2, l)), desc: (l) => `${l * 6}% of guests are VIPs who pay double${l < 5 ? `. Next: ${(l + 1) * 6}%` : ""}.` },
+];
+const recipeCost = (d) => Math.round((d.p * 14) / 5) * 5;
+
+/* ================= state ================= */
+const KEY = "aslKitchen.v1";
+function fresh() {
+  return { name: "", type: "", money: 0, earned: 0, rep: TUNE.startRep, day: 1, meal: 0, up: { tables: 0, stove: 0, ingred: 0, decor: 0, sign: 0 },
+    rec: {}, newRec: [], menu: null, featured: null, set: { units: [2, 3, 4], spell: true, sent: true, sound: true },
+    st: { right: 0, wrong: 0, perfect: 0, served: 0, stars: 0, bestDay: 0 }, today: null, week: null, ws: {}, ss: {}, fs: {} };
+}
+let S = fresh();
+try { const raw = localStorage.getItem(KEY); if (raw) { const d = JSON.parse(raw); const f = fresh(); S = Object.assign(f, d); for (const k of ["up", "set", "st"]) S[k] = Object.assign(fresh()[k], d[k] || {}); } } catch (e) { S = fresh(); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+const TYPE = () => TYPES.find((t) => t.id === S.type) || TYPES[0];
+const dish = (id) => TYPE().dishes.find((d) => d.id === id);
+function owned() {
+  const t = TYPE();
+  if (!S.rec[t.id]) S.rec[t.id] = MEALS.flatMap((m) => t.dishes.filter((d) => d.m === m.id).slice(0, 2).map((d) => d.id));
+  return S.rec[t.id];
+}
+const seats = () => 3 + S.up.tables;
+const weekday = (day = S.day) => (day - 1) % 7;
+const weekNo = (day = S.day) => Math.floor((day - 1) / 7) + 1;
+const isWeekend = () => weekday() >= 5;
+const demand = () => 2 + Math.floor(S.rep / 20) + (isWeekend() ? 1 : 0);
+const guestsPerMeal = () => Math.max(1, Math.min(seats(), demand()));
+const repStars = () => Math.max(0, Math.min(5, S.rep / 20));
+const repTitle = () => (S.rep >= 95 ? "Legendary" : S.rep >= 80 ? "Famous" : S.rep >= 60 ? "Town hotspot" : S.rep >= 40 ? "Local favorite" : S.rep >= 20 ? "Neighborhood spot" : "Struggling");
+function priceOf(d, o = {}) {
+  let p = d.p * (1 + 0.1 * S.up.ingred);
+  if (S.menu && S.menu.special === d.id) p *= TUNE.specialMult;
+  if (S.featured && S.featured.id === d.id) p *= TUNE.featuredMult;
+  return p * (o.vip ? TUNE.vipMult : 1);
+}
+const windowsFor = (type) => TUNE.windows[type].map((s) => s + S.up.stove * TUNE.stoveStep);
+
+function applyTheme() {
+  const c = TYPE().col, r = document.documentElement.style;
+  r.setProperty("--p", c); r.setProperty("--on-p", onColor(c)); bgDirty = true;
+}
+
+/* ================= daily menu & weekly featured dish ================= */
+function ensureMenu() {
+  const t = TYPE();
+  if (!S.menu || S.menu.day !== S.day || S.menu.type !== t.id) {
+    const own = owned(), r = rng(S.day * 977 + t.id.length * 31 + own.length);
+    const menu = { day: S.day, type: t.id, b: [], l: [], d: [], special: null };
+    for (const m of MEALS) {
+      const list = t.dishes.filter((d) => d.m === m.id && own.includes(d.id)).map((d) => d.id);
+      const fresh1 = list.filter((id) => S.newRec.includes(id));
+      const rest = shuffle(list.filter((id) => !fresh1.includes(id)), r);
+      menu[m.id] = [...fresh1, ...rest].slice(0, Math.max(3, fresh1.length));
+    }
+    const all = [...menu.b, ...menu.l, ...menu.d];
+    menu.special = all[Math.floor(r() * all.length)];
+    S.newRec = []; S.menu = menu;
+  }
+  if (!S.featured || S.featured.week !== weekNo() || S.featured.type !== t.id) {
+    const own = owned().filter((id) => id !== S.menu.special);
+    S.featured = { week: weekNo(), type: t.id, id: pick(own.length ? own : owned()) };
+  }
+  if (!S.today || S.today.day !== S.day) S.today = { day: S.day, money: 0, tips: 0, rep0: S.rep, served: 0, stars: 0, perfect: 0, right: 0, wrong: 0, sentBack: 0 };
+  if (!S.week || S.week.no !== weekNo()) S.week = { no: weekNo(), money: 0, served: 0, stars: 0, rep0: S.rep, right: 0, wrong: 0, dishes: {} };
+}
+
+/* ================= sound ================= */
+let AC = null;
+function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === "suspended") AC.resume().catch(() => {}); return AC; }
+function tone(f, d, type = "sine", vol = 0.12, slide = 0, delay = 0) {
+  if (!S.set.sound) return; const a = AC; if (!a) return;
+  const t0 = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t0); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, f * slide), t0 + d);
+  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + d); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + d + 0.05);
+}
+function noise(d, vol, freq) {
+  if (!S.set.sound) return; const a = AC; if (!a) return;
+  const buf = a.createBuffer(1, Math.floor(a.sampleRate * d), a.sampleRate), ch = buf.getChannelData(0);
+  for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / ch.length);
+  const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  f.type = "highpass"; f.frequency.value = freq; g.gain.value = vol; src.buffer = buf; src.connect(f).connect(g).connect(a.destination); src.start();
+}
+const SND = {
+  sizzle: () => noise(0.45, 0.14, 4000),
+  perfect: () => { tone(784, 0.09, "triangle", 0.09); tone(1047, 0.09, "triangle", 0.09, 0, 0.07); tone(1568, 0.2, "triangle", 0.09, 0, 0.14); },
+  good: () => { tone(659, 0.1, "triangle", 0.09); tone(880, 0.16, "triangle", 0.09, 0, 0.08); },
+  slow: () => tone(440, 0.18, "triangle", 0.08),
+  wrong: () => tone(200, 0.3, "sawtooth", 0.05, 0.7),
+  bell: () => { tone(1760, 0.6, "sine", 0.1); tone(2637, 0.4, "sine", 0.05, 0, 0.01); },
+  cash: () => { tone(988, 0.08, "square", 0.05); tone(1319, 0.14, "square", 0.05, 0, 0.07); },
+  door: () => { tone(880, 0.25, "sine", 0.07); tone(659, 0.35, "sine", 0.07, 0, 0.18); },
+  buy: () => { tone(523, 0.1, "triangle", 0.1); tone(659, 0.1, "triangle", 0.1, 0, 0.08); tone(784, 0.16, "triangle", 0.1, 0, 0.16); },
+};
+
+/* ================= dining room drawing ================= */
+const SEATS = [[260, 520], [600, 520], [940, 520], [1280, 520], [430, 770], [770, 770], [1110, 770], [1450, 770]];
+const DOOR = { x: 1560, y: 900 };
+const SKINS = ["#f6d3b3", "#e8b88f", "#c68642", "#8d5524", "#5a3720"];
+const HAIRC = ["#1b1b1b", "#5a3825", "#d9b45a", "#a5412a", "#c9c9c9", "#2c2c2c"];
+const HAIRS = ["short", "long", "bun", "curly", "bald", "cap"];
+const SHIRTS = ["#2a9df4", "#3ccf7a", "#f26b1d", "#8e5bd6", "#e63946", "#f7c948", "#1f7a8c", "#ffffff", "#444b55"];
+const PANTS = ["#2b3a55", "#3b3b3b", "#6b4f3a", "#1d2b3a"];
+const bgCv = document.createElement("canvas");
+let bgDirty = true;
+
+function skyFor(meal) {
+  return meal === 0 ? ["#ffd9a0", "#9fd4ff"] : meal === 1 ? ["#7cc7ff", "#bfe6ff"] : ["#2a2f6b", "#f08a4b"];
+}
+function renderBg(k) {
+  bgCv.width = Math.round(W * k); bgCv.height = Math.round(H * k);
+  const c = bgCv.getContext("2d"); c.setTransform(k, 0, 0, k, 0, 0);
+  const t = TYPE(), A = t.col, r = rng(7 + t.id.length), lv = S.up.decor;
+  // ---- wall ----
+  const wallH = 300;
+  if (t.id === "diner") {
+    c.fillStyle = "#f6e7cf"; c.fillRect(0, 0, W, wallH);
+    c.fillStyle = A; c.fillRect(0, 236, W, 26); c.fillStyle = "#c9ced4"; c.fillRect(0, 262, W, 8);
+    c.fillStyle = "rgba(214,40,59,.12)"; for (let x = 0; x < W; x += 60) c.fillRect(x, 0, 30, 236);
+  } else if (t.id === "pizza") {
+    c.fillStyle = "#b5552f"; c.fillRect(0, 0, W, wallH);
+    for (let y = 0, row = 0; y < wallH; y += 26, row++) for (let x = (row % 2) * -40; x < W; x += 80) { c.fillStyle = r() < 0.5 ? "#a84a28" : "#c0623a"; c.fillRect(x + 2, y + 2, 76, 22); }
+    c.fillStyle = "rgba(241,220,192,.92)"; rrect(c, 40, 30, W - 80, 200, 40); c.fill();
+    c.fillStyle = "#2f8f4e"; c.fillRect(0, 262, W, 10); c.fillStyle = "#ffffff"; c.fillRect(0, 272, W, 6); c.fillStyle = "#cd212a"; c.fillRect(0, 278, W, 10);
+  } else if (t.id === "taco") {
+    c.fillStyle = "#f7c548"; c.fillRect(0, 0, W, wallH);
+    c.fillStyle = "#2a9d8f"; c.fillRect(0, 250, W, 40);
+    for (let x = 0; x < W; x += 40) { c.fillStyle = ["#e0457b", "#f26b1d", "#ffffff", "#3a86ff"][(x / 40) % 4]; c.beginPath(); c.moveTo(x, 250); c.lineTo(x + 20, 270); c.lineTo(x + 40, 250); c.fill(); }
+    // papel picado
+    c.strokeStyle = "#555"; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 22); c.quadraticCurveTo(W / 2, 60, W, 22); c.stroke();
+    for (let i = 0; i < 26; i++) { const x = 20 + i * 62, y = 22 + Math.sin((x / W) * Math.PI) * 19; c.fillStyle = ["#e0457b", "#3a86ff", "#3ccf7a", "#f26b1d", "#8e5bd6"][i % 5]; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 44, y); c.lineTo(x + 44, y + 34); c.lineTo(x + 22, y + 44); c.lineTo(x, y + 34); c.closePath(); c.fill(); }
+  } else if (t.id === "bakery") {
+    c.fillStyle = "#fbe7ec"; c.fillRect(0, 0, W, wallH);
+    c.fillStyle = "#f6cfd9"; for (let x = 0; x < W; x += 56) c.fillRect(x, 0, 28, wallH);
+    c.fillStyle = "#fff"; c.fillRect(0, 256, W, 30); c.fillStyle = A; c.fillRect(0, 252, W, 6);
+  } else {
+    c.fillStyle = "#2b2d3a"; c.fillRect(0, 0, W, wallH);
+    c.strokeStyle = "rgba(255,255,255,.05)"; c.lineWidth = 2; for (let x = 0; x < W; x += 50) { c.beginPath(); c.arc(x, 300, 50, Math.PI, 0); c.stroke(); }
+    c.fillStyle = "#6e2a22"; c.fillRect(0, 258, W, 30);
+  }
+  // ---- floor ----
+  const fy = 330;
+  if (t.id === "diner") { for (let y = fy, i = 0; y < H; y += 60, i++) for (let x = 0, j = 0; x < W; x += 60, j++) { c.fillStyle = (i + j) % 2 ? "#1d1d22" : "#ecebe6"; c.fillRect(x, y, 60, 60); } }
+  else if (t.id === "pizza") { c.fillStyle = "#8a5a3c"; c.fillRect(0, fy, W, H - fy); for (let y = fy; y < H; y += 80) for (let x = 0; x < W; x += 80) { c.fillStyle = r() < 0.5 ? "#c46a3f" : "#b9603a"; c.fillRect(x + 3, y + 3, 74, 74); } }
+  else if (t.id === "taco") { c.fillStyle = "#e8d8c0"; c.fillRect(0, fy, W, H - fy); for (let y = fy; y < H; y += 90) for (let x = 0; x < W; x += 90) { c.fillStyle = r() < 0.5 ? "#c4703f" : "#b8653a"; c.fillRect(x + 3, y + 3, 84, 84); c.fillStyle = "#2a9d8f"; c.save(); c.translate(x, y); c.rotate(Math.PI / 4); c.fillRect(-9, -9, 18, 18); c.restore(); } }
+  else { const light = t.id === "bakery"; for (let y = fy; y < H; y += 34) { let x = -r() * 200; while (x < W) { const w = 180 + r() * 160, v = (r() - 0.5) * 18; const b = light ? [222, 190, 150] : [92, 62, 44]; c.fillStyle = `rgb(${b[0] + v},${b[1] + v},${b[2] + v})`; c.fillRect(x, y, w - 2, 32); x += w; } } }
+  // counter (the pass)
+  c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(0, 330, W, 14);
+  c.fillStyle = t.id === "noodle" ? "#4a2c1f" : t.id === "diner" ? "#c9ced4" : "#7a5236"; c.fillRect(0, 284, W, 46);
+  c.fillStyle = A; c.fillRect(0, 284, W, 8);
+  // decor level 4: rug
+  if (lv >= 4) { c.fillStyle = A; c.globalAlpha = 0.35; rrect(c, 160, 410, 1360, 460, 40); c.fill(); c.globalAlpha = 1; c.strokeStyle = "rgba(255,255,255,.35)"; c.lineWidth = 6; rrect(c, 180, 430, 1320, 420, 30); c.stroke(); }
+  // ---- sign ----
+  const nm = (S.name || "Your Restaurant").toUpperCase(), sl = S.up.sign;
+  c.save(); c.fillStyle = "#16110d"; rrect(c, 520, 58, 560, 44, 10); c.fill();
+  c.font = "30px Bungee, Impact, sans-serif"; let fs = 30; while (c.measureText(nm).width > 520 && fs > 12) { fs -= 2; c.font = `${fs}px Bungee, Impact, sans-serif`; }
+  c.textAlign = "center"; c.textBaseline = "middle";
+  if (sl > 0) { c.shadowColor = A; c.shadowBlur = 6 + sl * 5; c.strokeStyle = A; c.lineWidth = 3; rrect(c, 520, 58, 560, 44, 10); c.stroke(); }
+  c.fillStyle = sl > 0 ? "#fff" : A; c.fillText(nm, 800, 81); c.restore();
+  // ---- kitchen window ----
+  c.fillStyle = "#3a3330"; rrect(c, 592, 108, 416, 176, 8); c.fill();
+  c.fillStyle = "#1c1715"; c.fillRect(604, 120, 392, 164);
+  c.fillStyle = "#8b9198"; c.fillRect(604, 226, 392, 58); // stove
+  c.fillStyle = "#2b2f33"; for (const x of [660, 760, 860, 940]) { c.beginPath(); c.ellipse(x, 236, 34, 9, 0, 0, 7); c.fill(); }
+  c.fillStyle = "#c9ced4"; c.fillRect(592, 276, 416, 10);
+  // ---- chalkboard menu ----
+  c.fillStyle = "#6b4a2f"; rrect(c, 66, 108, 420, 170, 8); c.fill();
+  c.fillStyle = "#24312a"; c.fillRect(78, 120, 396, 146);
+  const meal = Math.min(2, S.meal), ids = (S.menu && S.menu[MEALS[meal].id]) || [];
+  c.fillStyle = "#f4f1e6"; c.font = "18px Bungee, Impact, sans-serif"; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(`${MEALS[meal].name.toUpperCase()} MENU`, 94, 140);
+  ids.slice(0, 4).forEach((id, i) => {
+    const d = dish(id); if (!d) return; const y = 170 + i * 26;
+    c.font = `20px ${EMO}`; c.fillText(d.i, 94, y);
+    c.font = "500 19px Rubik, sans-serif"; c.fillStyle = S.menu.special === id ? "#f7c948" : "#f4f1e6"; c.fillText(d.n + (S.menu.special === id ? " ★" : ""), 124, y);
+    c.textAlign = "right"; c.fillText(money(priceOf(d)), 460, y); c.textAlign = "left"; c.fillStyle = "#f4f1e6";
+  });
+  // ---- window with the sky for this meal ----
+  const sky = skyFor(S.meal > 2 ? 2 : S.meal), g = c.createLinearGradient(0, 108, 0, 270); g.addColorStop(0, sky[0]); g.addColorStop(1, sky[1]);
+  c.fillStyle = "#eae4da"; rrect(c, 1114, 104, 420, 176, 8); c.fill(); c.fillStyle = g; c.fillRect(1126, 116, 396, 152);
+  if (S.meal === 2) { c.fillStyle = "#fff6c8"; for (let i = 0; i < 14; i++) c.fillRect(1130 + r() * 380, 120 + r() * 70, 2, 2); }
+  else { c.fillStyle = "rgba(255,255,255,.9)"; for (const [x, y] of [[1200, 160], [1400, 140]]) { c.beginPath(); c.arc(x, y, 18, 0, 7); c.arc(x + 22, y - 6, 22, 0, 7); c.arc(x + 46, y, 16, 0, 7); c.fill(); } }
+  c.fillStyle = "#4c7a3d"; c.fillRect(1126, 240, 396, 28); c.fillStyle = "#eae4da"; c.fillRect(1320, 116, 8, 152); c.fillRect(1126, 188, 396, 6);
+  // noodle lanterns
+  if (t.id === "noodle") for (const x of [40, 1560]) { c.strokeStyle = "#111"; c.lineWidth = 2; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 40); c.stroke(); c.fillStyle = "#e23b2e"; c.beginPath(); c.ellipse(x, 72, 26, 34, 0, 0, 7); c.fill(); c.fillStyle = "#f7c948"; c.fillRect(x - 14, 38, 28, 6); c.fillRect(x - 14, 100, 28, 6); }
+  // ---- decor ----
+  if (lv >= 1) for (const x of [40, 1560]) { c.fillStyle = "#8a4b2a"; rrect(c, x - 24, 300, 48, 44, 6); c.fill(); c.fillStyle = "#2f8a3e"; for (let i = 0; i < 7; i++) { c.save(); c.translate(x, 302); c.rotate(-1.2 + i * 0.4); c.beginPath(); c.ellipse(0, -38, 11, 34, 0, 0, 7); c.fill(); c.restore(); } }
+  if (lv >= 2) { const arts = [["#3a86ff", "#f7c948"], ["#e0457b", "#3ccf7a"]]; [[497, 130], [1013, 130]].forEach(([x, y], i) => { c.fillStyle = "#c9a227"; c.fillRect(x, y, 90, 100); c.fillStyle = arts[i][0]; c.fillRect(x + 8, y + 8, 74, 84); c.fillStyle = arts[i][1]; c.beginPath(); c.arc(x + 45, y + 46, 22, 0, 7); c.fill(); c.fillStyle = "rgba(255,255,255,.5)"; c.fillRect(x + 8, y + 70, 74, 22); }); }
+  if (lv >= 5) { c.fillStyle = "#2b2f33"; rrect(c, 24, 780, 190, 112, 10); c.fill(); const ag = c.createLinearGradient(0, 790, 0, 884); ag.addColorStop(0, "#69c6ff"); ag.addColorStop(1, "#1c5f9e"); c.fillStyle = ag; c.fillRect(34, 790, 170, 94); c.fillStyle = "#3ccf7a"; for (const x of [60, 90, 170]) { c.beginPath(); c.ellipse(x, 868, 6, 20, 0.2, 0, 7); c.fill(); } }
+  bgDirty = false;
+}
+
+function drawPerson(c, x, y, L, seated, anim) {
+  c.save(); c.translate(x, y);
+  if (!seated) {
+    const st = Math.sin(anim * 12) * 7;
+    c.fillStyle = "rgba(0,0,0,.25)"; c.beginPath(); c.ellipse(0, 0, 24, 7, 0, 0, 7); c.fill();
+    c.fillStyle = L.pants; c.fillRect(-13 + st * 0.4, -44, 11, 40); c.fillRect(2 - st * 0.4, -44, 11, 40);
+    c.fillStyle = "#222"; rrect(c, -16 + st * 0.4, -8, 15, 8, 3); c.fill(); rrect(c, 1 - st * 0.4, -8, 15, 8, 3); c.fill();
+    c.translate(0, -40);
+  }
+  c.fillStyle = L.shirt; rrect(c, -26, -62, 52, 66, 16); c.fill();
+  c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(-2, -58, 4, 60);
+  c.fillStyle = L.skin;
+  if (seated) { c.fillRect(-34, -40, 12, 26); c.fillRect(22, -40, 12, 26); }
+  const hc = L.hc;
+  if (L.hair === "long") { c.fillStyle = hc; rrect(c, -21, -98, 42, 42, 12); c.fill(); }
+  c.fillStyle = L.skin; c.beginPath(); c.arc(0, -82, 19, 0, 7); c.fill();
+  c.fillStyle = "#1a1a1a"; c.beginPath(); c.arc(-6.5, -82, 2.2, 0, 7); c.arc(6.5, -82, 2.2, 0, 7); c.fill();
+  c.strokeStyle = "rgba(60,20,10,.7)"; c.lineWidth = 2; c.beginPath(); c.arc(0, -76, 6, 0.25, Math.PI - 0.25); c.stroke();
+  c.fillStyle = hc;
+  if (L.hair === "short" || L.hair === "long" || L.hair === "bun") { c.beginPath(); c.arc(0, -84, 20, Math.PI * 1.05, Math.PI * 1.95); c.lineTo(19, -88); c.quadraticCurveTo(0, -96, -19, -88); c.fill(); }
+  if (L.hair === "bun") { c.beginPath(); c.arc(0, -106, 10, 0, 7); c.fill(); }
+  if (L.hair === "curly") for (let i = 0; i < 9; i++) { const a = Math.PI + (i / 8) * Math.PI; c.beginPath(); c.arc(Math.cos(a) * 18, -86 + Math.sin(a) * 18, 8, 0, 7); c.fill(); }
+  if (L.hair === "cap") { c.fillStyle = L.capc; c.beginPath(); c.arc(0, -86, 20, Math.PI, 0); c.fill(); c.fillRect(-4, -90, 30, 6); }
+  if (L.vip) { c.fillStyle = "#f7c948"; c.beginPath(); c.moveTo(-14, -100); c.lineTo(-14, -114); c.lineTo(-7, -106); c.lineTo(0, -118); c.lineTo(7, -106); c.lineTo(14, -114); c.lineTo(14, -100); c.closePath(); c.fill(); }
+  if (L.critic) { c.fillStyle = "#111"; c.beginPath(); c.ellipse(2, -100, 24, 9, -0.15, 0, 7); c.fill(); c.fillRect(-1, -111, 4, 6); c.strokeStyle = "#111"; c.lineWidth = 2.5; c.beginPath(); c.arc(-7, -82, 6, 0, 7); c.moveTo(1, -82); c.arc(7, -82, 6, Math.PI, Math.PI * 3); c.stroke(); }
+  c.restore();
+}
+function drawTable(c, x, y) {
+  c.fillStyle = "rgba(0,0,0,.22)"; c.beginPath(); c.ellipse(x, y + 52, 84, 18, 0, 0, 7); c.fill();
+  const t = TYPE();
+  c.fillStyle = t.id === "diner" ? "#c9ced4" : "#5a3b26"; c.fillRect(x - 6, y + 10, 12, 42);
+  c.fillStyle = t.id === "diner" ? "#e63946" : t.id === "noodle" ? "#3b2418" : t.id === "bakery" ? "#ffffff" : "#f4efe4";
+  c.beginPath(); c.ellipse(x, y, 82, 30, 0, 0, 7); c.fill();
+  if (t.id === "pizza") { c.save(); c.beginPath(); c.ellipse(x, y, 82, 30, 0, 0, 7); c.clip(); c.fillStyle = "rgba(205,33,42,.85)"; for (let i = -6; i < 6; i++) { c.fillRect(x + i * 16, y - 30, 8, 60); c.fillRect(x - 82, y + i * 10, 164, 5); } c.restore(); }
+  c.strokeStyle = "rgba(0,0,0,.25)"; c.lineWidth = 2; c.beginPath(); c.ellipse(x, y, 82, 30, 0, 0, 7); c.stroke();
+}
+function drawChair(c, x, y) {
+  const t = TYPE(); c.fillStyle = t.id === "diner" ? "#b51f30" : t.id === "noodle" ? "#2a1a12" : "#7a5236";
+  rrect(c, x - 34, y - 104, 68, 96, 12); c.fill();
+  c.fillStyle = "rgba(255,255,255,.12)"; rrect(c, x - 26, y - 96, 52, 30, 8); c.fill();
+}
+function bubble(c, x, y, cu, tt) {
+  const d = cu.dish, bob = cu.state === "wait" ? Math.sin(tt * 3 + cu.seat) * 4 : 0;
+  const bx = x, by = y - 160 + bob, w = 96, h = 64;
+  c.save();
+  c.fillStyle = cu.critic ? "#111" : "#ffffff"; c.strokeStyle = cu.vip ? "#f7c948" : cu.critic ? "#fff" : "rgba(0,0,0,.25)"; c.lineWidth = cu.vip || cu.critic ? 5 : 2;
+  rrect(c, bx - w / 2, by - h / 2, w, h, 16); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(bx - 10, by + h / 2 - 1); c.lineTo(bx, by + h / 2 + 14); c.lineTo(bx + 10, by + h / 2 - 1); c.fill();
+  if (cu.state === "cook") {
+    c.font = `34px ${EMO}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("🔥", bx, by + Math.sin(tt * 10) * 2);
+  } else {
+    c.font = `34px ${EMO}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(d.i, bx - 12, by + 2);
+    c.font = "800 16px Rubik, sans-serif"; c.fillStyle = cu.critic ? "#fff" : "#2a2018"; c.fillText("#" + cu.no, bx + 28, by + 2);
+  }
+  c.restore();
+}
+
+/* ================= canvas & loop ================= */
+const cv = $("#cv"), ctx = cv.getContext("2d");
+let K = 1;
+function resize() { const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth || 800; K = (w / W) * dpr; cv.width = Math.round(W * K); cv.height = Math.round(H * K); bgDirty = true; }
+new ResizeObserver(resize).observe(cv);
+
+let svc = { open: false, list: [], next: 1 }, floats = [];
+function addFloat(x, y, txt, col, size = 34, life = 1.6, emoji = false) { floats.push({ x, y, txt, col, size, t: 0, life, emoji }); }
+let toastT = 0;
+function toast(msg) { const el = $("#toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("show"), 2800); }
+
+function randomLook() { const hair = pick(HAIRS); return { skin: pick(SKINS), hc: pick(HAIRC), hair, shirt: pick(SHIRTS), pants: pick(PANTS), capc: pick(SHIRTS) }; }
+function openMeal() {
+  if (svc.open || S.meal > 2) return;
+  ensureMenu(); ac();
+  const m = MEALS[S.meal], ids = S.menu[m.id], n = guestsPerMeal();
+  const critic = weekday() === 6 && S.meal === 2;
+  const free = shuffle(SEATS.slice(0, seats()).map((_, i) => i));
+  svc = { open: true, list: [], next: 1, meal: S.meal, total: n };
+  for (let i = 0; i < n; i++) {
+    const isCritic = critic && i === n - 1, vip = !isCritic && Math.random() < S.up.sign * 0.06;
+    const weights = ids.map((id) => (id === S.menu.special ? 2 : 1) * (S.featured && id === S.featured.id ? 1.5 : 1));
+    let did = ids[0]; { let tot = weights.reduce((a, b) => a + b, 0), x = Math.random() * tot; for (let k = 0; k < ids.length; k++) { x -= weights[k]; if (x <= 0) { did = ids[k]; break; } } }
+    if (isCritic) did = S.menu[m.id].includes(S.menu.special) ? S.menu.special : pick(ids);
+    const seat = free[i], [sx, sy] = SEATS[seat], look = randomLook(); look.vip = vip; look.critic = isCritic;
+    svc.list.push({ no: svc.next++, seat, sx, sy, x: DOOR.x, y: DOOR.y + 40, dish: dish(did), vip, critic: isCritic, look, state: "queue", delay: i * 1.1, anim: 0, t: 0 });
+  }
+  SND.door(); bgDirty = true;
+  toast(`${m.name} is open! ${n} guest${n === 1 ? "" : "s"} coming${critic ? " · a food critic is here tonight" : ""}.`);
+  renderRail(); save();
+}
+function mealDone() {
+  const m = MEALS[svc.meal]; svc.open = false; S.meal++; bgDirty = true; save();
+  if (S.meal > 2) return dayEnd();
+  toast(`${m.name} service done! Open for ${MEALS[S.meal].name} when you're ready.`);
+  renderRail(); renderPanel();
+}
+
+function update(dt) {
+  svc.list.forEach((cu) => {
+    cu.anim += dt; cu.t += dt;
+    if (cu.state === "queue") { cu.delay -= dt; if (cu.delay <= 0) { cu.state = "walk"; if (cu.no > 1) SND.door(); } }
+    else if (cu.state === "walk" || cu.state === "leave") {
+      const tx = cu.state === "walk" ? cu.sx : DOOR.x, ty = cu.state === "walk" ? cu.sy - 10 : DOOR.y + 60;
+      const dx = tx - cu.x, dy = ty - cu.y, d = Math.hypot(dx, dy), sp = 420 * dt;
+      if (d < sp) { cu.x = tx; cu.y = ty; if (cu.state === "walk") { cu.state = "wait"; renderRail(); } else cu.state = "gone"; }
+      else { cu.x += (dx / d) * sp; cu.y += (dy / d) * sp; }
+    } else if (cu.state === "eat") { if (cu.t > 3.2) { cu.state = "leave"; cu.x = cu.sx; cu.y = cu.sy - 10; } }
+  });
+  floats.forEach((f) => (f.t += dt)); floats = floats.filter((f) => f.t < f.life);
+  if (Cook) tickTimer();
+}
+
+function draw(now) {
+  if (bgDirty) renderBg(K);
+  const c = ctx; c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(bgCv, 0, 0, cv.width, cv.height); c.setTransform(K, 0, 0, K, 0, 0);
+  const tt = now / 1000;
+  // chef in the kitchen window
+  const cooking = !!Cook, bob = cooking ? Math.sin(tt * 9) * 4 : Math.sin(tt * 2) * 2;
+  c.save(); c.beginPath(); c.rect(604, 120, 392, 106); c.clip();
+  c.fillStyle = "#ffffff"; rrect(c, 760, 182 + bob, 80, 70, 18); c.fill();
+  c.fillStyle = "#e8b88f"; c.beginPath(); c.arc(800, 164 + bob, 20, 0, 7); c.fill();
+  c.fillStyle = "#1a1a1a"; c.beginPath(); c.arc(793, 163 + bob, 2.2, 0, 7); c.arc(807, 163 + bob, 2.2, 0, 7); c.fill();
+  c.fillStyle = "#ffffff"; c.fillRect(784, 128 + bob, 32, 22); c.beginPath(); c.arc(788, 130 + bob, 11, 0, 7); c.arc(800, 124 + bob, 13, 0, 7); c.arc(812, 130 + bob, 11, 0, 7); c.fill();
+  c.restore();
+  // pots and steam
+  c.fillStyle = "#5d646a"; rrect(c, 640, 206, 44, 26, 4); c.fill(); rrect(c, 920, 210, 50, 20, 4); c.fill();
+  if (cooking) { for (let i = 0; i < 4; i++) { const p = (tt * 0.8 + i / 4) % 1; c.fillStyle = `rgba(255,255,255,${0.35 * (1 - p)})`; c.beginPath(); c.arc(662 + Math.sin(tt * 3 + i) * 8, 200 - p * 70, 8 + p * 10, 0, 7); c.fill(); c.beginPath(); c.arc(945 + Math.cos(tt * 3 + i) * 8, 204 - p * 70, 8 + p * 10, 0, 7); c.fill(); }
+    c.fillStyle = `rgba(255,${120 + Math.sin(tt * 20) * 40},40,.8)`; c.beginPath(); c.ellipse(945, 236, 22, 6, 0, 0, 7); c.fill(); }
+  // neon open sign
+  c.save(); c.font = "22px Bungee, Impact, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+  const open = svc.open; c.fillStyle = open ? "#ff4fa3" : "#5a4b55"; if (open) { c.shadowColor = "#ff4fa3"; c.shadowBlur = 14 + Math.sin(tt * 4) * 4; }
+  c.fillText(open ? "OPEN" : "CLOSED", 1420, 216); c.restore();
+  // decor 3: string lights (twinkle)
+  if (S.up.decor >= 3) { c.strokeStyle = "#333"; c.lineWidth = 2; c.beginPath(); for (let x = 0; x <= W; x += 20) c.lineTo(x, 14 + Math.sin((x / W) * Math.PI * 6) * 8 + 8); c.stroke(); for (let i = 0; i < 40; i++) { const x = 20 + i * 40, y = 22 + Math.sin((x / W) * Math.PI * 6) * 8 + 4, on = Math.sin(tt * 2 + i) > -0.3; c.fillStyle = on ? ["#ffd84d", "#ff6b6b", "#6be0ff", "#8dff8a"][i % 4] : "#776"; if (on) { c.shadowColor = c.fillStyle; c.shadowBlur = 10; } c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill(); c.shadowBlur = 0; } }
+  // tables, seated customers (back row first)
+  const n = seats();
+  const order = SEATS.map((p, i) => i).filter((i) => i < n).sort((a, b) => SEATS[a][1] - SEATS[b][1]);
+  for (const i of order) {
+    const [x, y] = SEATS[i];
+    drawChair(c, x, y);
+    const cu = svc.list.find((u) => u.seat === i && (u.state === "wait" || u.state === "cook" || u.state === "eat"));
+    if (cu) drawPerson(c, x, y - 4, cu.look, true, cu.anim);
+    drawTable(c, x, y);
+    if (cu && cu.state === "eat") {
+      c.fillStyle = "#fff"; c.beginPath(); c.ellipse(x, y - 4, 34, 13, 0, 0, 7); c.fill();
+      if (cu.stars > 0) { c.font = `36px ${EMO}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(cu.dish.i, x, y - 14); }
+      c.font = `44px ${EMO}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(["🤢", "😣", "😕", "🙂", "😀", "😋"][cu.stars], x, y - 158 - Math.min(1, cu.t) * 10);
+    }
+    if (cu && (cu.state === "wait" || cu.state === "cook")) bubble(c, x, y, cu, tt);
+  }
+  // walking customers
+  svc.list.filter((u) => u.state === "walk" || u.state === "leave").sort((a, b) => a.y - b.y).forEach((u) => drawPerson(c, u.x, u.y, u.look, false, u.anim));
+  // closed banner
+  if (!svc.open && !Cook) {
+    const label = S.meal > 2 ? "Closed for the night" : `Next up: ${MEALS[S.meal].name}`;
+    c.save(); c.font = "40px Bungee, Impact, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; const w = c.measureText(label).width + 60;
+    c.fillStyle = "rgba(16,12,10,.78)"; rrect(c, 800 - w / 2, 590, w, 84, 20); c.fill(); c.fillStyle = "#fff"; c.fillText(label, 800, 634); c.restore();
+  }
+  floats.forEach((f) => {
+    const e = f.t / f.life; c.globalAlpha = e < 0.7 ? 1 : 1 - (e - 0.7) / 0.3;
+    c.font = f.emoji ? `${f.size}px ${EMO}` : `${f.size}px Bungee, Impact, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
+    if (!f.emoji) { c.lineWidth = 6; c.strokeStyle = "rgba(0,0,0,.75)"; c.strokeText(f.txt, f.x, f.y - e * 70); }
+    c.fillStyle = f.col; c.fillText(f.txt, f.x, f.y - e * 70); c.globalAlpha = 1;
+  });
+}
+let last = performance.now();
+function frame(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; update(dt); draw(now); hud(); requestAnimationFrame(frame); }
+
+/* ================= HUD & ticket rail ================= */
+const hc = {};
+function setHTML(id, v) { if (hc[id] !== v) { hc[id] = v; $("#" + id).innerHTML = v; } }
+function hud() {
+  const t = TYPE();
+  setHTML("hName", esc(S.name || "Your Restaurant"));
+  setHTML("hType", `${t.icon} ${esc(t.name)}`);
+  setHTML("hDay", `Week ${weekNo()} · ${DAYS[weekday()]}${isWeekend() ? " (weekend)" : ""}`);
+  setHTML("hMeals", MEALS.map((m, i) => `<span class="${i < S.meal ? "done" : i === S.meal ? "now" : ""}">${i < S.meal ? "✓ " : ""}${m.name}</span>`).join(""));
+  setHTML("hMoney", money(S.money));
+  setHTML("hStars", starStr(Math.round(repStars())));
+  setHTML("hRep", `${repTitle()} · ${Math.round(S.rep)} rep`);
+  let label, dis = false;
+  if (svc.open) { label = "Cook next order"; dis = !svc.list.some((u) => u.state === "wait") || !!Cook; }
+  else if (S.meal > 2) { label = "End the day"; }
+  else label = `Open for ${MEALS[S.meal].name}`;
+  setHTML("mainBtn", `${label}<kbd>Space</kbd>`);
+  if (hc.dis !== dis) { hc.dis = dis; $("#mainBtn").disabled = dis; }
+}
+function renderRail() {
+  const R = $("#rail");
+  if (!svc.open) { R.innerHTML = `<p class="empty">No orders right now. ${S.meal > 2 ? "That's a wrap for today." : `Open for ${MEALS[S.meal].name} to seat guests. You can shop between meals.`}</p>`; return; }
+  const list = svc.list.filter((u) => ["queue", "walk", "wait", "cook"].includes(u.state));
+  if (!list.length) { R.innerHTML = `<p class="empty">All orders are out. Guests are finishing up.</p>`; return; }
+  R.innerHTML = list.map((u) => `<button class="ticket ${u.vip ? "vip" : ""} ${u.critic ? "critic" : ""}" data-no="${u.no}" ${u.state !== "wait" ? "disabled" : ""}>
+    <small>#${u.no}${u.vip ? " · VIP" : ""}${u.critic ? " · Food critic" : ""}${u.state === "wait" ? "" : u.state === "cook" ? " · cooking" : " · seating…"}</small>
+    <b>${u.dish.i} ${esc(u.dish.n)}</b><small>${u.dish.s.length} steps · ${money(priceOf(u.dish, u))}${S.menu.special === u.dish.id ? " · special" : ""}</small></button>`).join("");
+}
+$("#rail").addEventListener("click", (e) => { const b = e.target.closest("[data-no]"); if (!b || b.disabled) return; startCook(svc.list.find((u) => u.no === +b.dataset.no)); });
+function mainAction() {
+  if (modalOpen()) return;
+  if (svc.open) { const nx = svc.list.filter((u) => u.state === "wait").sort((a, b) => a.no - b.no)[0]; if (nx) startCook(nx); }
+  else if (S.meal > 2) dayEnd();
+  else openMeal();
+}
+$("#mainBtn").addEventListener("click", mainAction);
+cv.addEventListener("pointerdown", (e) => {
+  if (!svc.open) return; const r = cv.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H;
+  const cu = svc.list.find((u) => u.state === "wait" && Math.abs(u.sx - x) < 90 && y > u.sy - 200 && y < u.sy + 50);
+  if (cu) startCook(cu);
+});
+cv.addEventListener("pointermove", (e) => {
+  const r = cv.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H;
+  cv.style.cursor = svc.open && svc.list.some((u) => u.state === "wait" && Math.abs(u.sx - x) < 90 && y > u.sy - 200 && y < u.sy + 50) ? "pointer" : "default";
+});
+
+/* ================= questions ================= */
+function unitsOn() { return S.set.units.length ? S.set.units : [2, 3, 4]; }
+function poolWords() { const u = unitsOn(); return WORDS.filter((w) => w.units.some((x) => u.includes(x))); }
+function poolSents() { const u = unitsOn(); return SENTS.filter((s) => s.units.some((x) => u.includes(x))); }
+const recent = [];
+function weighted(list, fn) { const ws = list.map(fn), tot = ws.reduce((a, b) => a + b, 0); let r = Math.random() * tot; for (let i = 0; i < list.length; i++) { r -= ws[i]; if (r <= 0) return list[i]; } return list[list.length - 1]; }
+function statW(st) { if (!st) return 4; if (st.m > st.c) return 5; if (st.m > 0) return 3; return 1; }
+function remember(id) { recent.push(id); if (recent.length > 10) recent.shift(); }
+function buildQuestion(kind) {
+  const sents = poolSents();
+  if (kind === "sent" && (!S.set.sent || !sents.length)) kind = S.set.spell ? "spell" : "word";
+  if (kind === "spell" && (!S.set.spell || SPELL.length < 4)) kind = "word";
+  if (kind === "sent") {
+    const pool = sents.filter((s) => !recent.includes(s.id)); const s = weighted(pool.length ? pool : sents, (x) => statW(S.ss[x.id])); remember(s.id);
+    const opts = shuffle([s.en, ...s.wrong.slice(0, 3)]);
+    return { type: "sent", target: s, options: opts, answer: opts.indexOf(s.en), clip: sentClip(s) };
+  }
+  if (kind === "spell") {
+    const pool = SPELL.filter((x) => !recent.includes(x.id)); const t = weighted(pool.length ? pool : SPELL, (x) => statW(S.fs[x.id]) * (FOODSPELL.has(x.en) ? 2 : 1)); remember(t.id);
+    const others = shuffle(SPELL.filter((x) => x.id !== t.id)).map((x) => ({ x, sc: (x.en[0] === t.en[0] ? 2 : 0) + (Math.abs(x.en.length - t.en.length) <= 1 ? 1 : 0) + Math.random() })).sort((a, b) => b.sc - a.sc).slice(0, 3).map((o) => o.x.en);
+    const opts = shuffle([t.en, ...others]);
+    return { type: "spell", target: t, options: opts, answer: opts.indexOf(t.en), clip: spellClip(t) };
+  }
+  const words = poolWords(); const pool = words.filter((w) => !recent.includes(w.id)); const w = weighted(pool.length ? pool : words, (x) => statW(S.ws[x.id]) * (x.cat === "food" ? 2 : 1)); remember(w.id);
+  const same = shuffle(WORDS.filter((x) => x.cat === w.cat && x.id !== w.id && x.en !== w.en));
+  const wrong = same.slice(0, 3);
+  if (wrong.length < 3) wrong.push(...shuffle(words.filter((x) => x.id !== w.id && !wrong.includes(x) && x.en !== w.en)).slice(0, 3 - wrong.length));
+  const opts = shuffle([w.en, ...wrong.map((x) => x.en)]);
+  return { type: "word", target: w, options: opts, answer: opts.indexOf(w.en), clip: wordClip(w) };
+}
+function stepKinds(cu) {
+  const n = cu.dish.s.length, special = S.menu.special === cu.dish.id;
+  return cu.dish.s.map((_, i) => {
+    if (cu.critic) return i % 2 === 0 ? "sent" : "spell";
+    if (special && i === n - 1) return "sent";
+    const r = Math.random();
+    return r < TUNE.spellChance ? "spell" : r < TUNE.spellChance + TUNE.sentChance ? "sent" : "word";
+  });
+}
+
+/* ================= cooking ================= */
+let Cook = null, stepToken = 0;
+function startCook(cu) {
+  if (!cu || cu.state !== "wait" || Cook || modalOpen()) return;
+  ac(); cu.state = "cook"; renderRail();
+  Cook = { cu, kinds: stepKinds(cu), step: 0, grades: [], q: null, t0: 0, answered: false, timer: 0, token: 0 };
+  SND.sizzle(); showStep();
+}
+function grade(el, type) { const w = windowsFor(type); return el <= w[0] ? "perfect" : el <= w[1] ? "great" : el <= w[2] ? "good" : "slow"; }
+function showStep() {
+  const C = Cook, cu = C.cu, d = cu.dish, q = buildQuestion(C.kinds[C.step]); C.q = q; C.t0 = 0; C.answered = false; C.token = ++stepToken;
+  const tok = C.token, w = windowsFor(q.type), span = w[2] + 3;
+  const tag = q.type === "sent" ? `<span class="q-tag sent">Sentence · timer starts after the clip</span>` : q.type === "spell" ? `<span class="q-tag spell">Fingerspelling · timer starts after the clip</span>` : `<span class="q-tag">Sign · timer is running</span>`;
+  const prompt = q.type === "sent" ? "What does this sentence mean?" : q.type === "spell" ? "What word is fingerspelled? Read every letter." : "What does this sign mean?";
+  const steps = d.s.map((s, i) => { const g = C.grades[i]; return `<span class="${i === C.step ? "now" : ""}" ${g ? `style="color:${GRADES[g].col};border-color:${GRADES[g].col}"` : ""}>${i + 1}. ${esc(s)}${g ? " · " + GRADES[g].name.replace("!", "") : ""}</span>`; }).join("");
+  const zones = [["perfect", w[0]], ["great", w[1] - w[0]], ["good", w[2] - w[1]], ["slow", 3]].map(([g, s]) => `<i style="width:${(s / span) * 100}%;background:${GRADES[g].col}"></i>`).join("");
+  openModal(`
+    <div class="q-head"><span class="dn">${d.i} ${esc(d.n)}</span>${cu.vip ? `<span class="q-tag vip">VIP · pays double</span>` : ""}${cu.critic ? `<span class="q-tag critic">Food critic</span>` : ""}${S.menu.special === d.id ? `<span class="q-tag sent">Daily special</span>` : ""}<span class="spacer"></span><span class="hint">Ticket #${cu.no}</span></div>
+    <div class="steps">${steps}</div>
+    <div class="row"><b>Step ${C.step + 1} of ${d.s.length}: ${esc(d.s[C.step])}</b>${tag}</div>
+    <div class="vid"><video id="qv" muted playsinline autoplay preload="auto"></video></div>
+    <div class="timer"><div class="tbar wait" id="tbar">${zones}<span class="eat" id="teat"></span></div><div class="tlab"><span id="tnow">Get ready…</span><span class="g" id="tnext"></span></div></div>
+    <div class="row"><button class="btn" data-q="replay">Replay (1 left)<kbd>R</kbd></button><button class="btn" data-q="slow" aria-pressed="false">Slow motion</button></div>
+    <p class="prompt">${prompt}</p>
+    <div class="ans ${q.type === "sent" ? "one" : ""}">${q.options.map((o, i) => `<button class="opt" data-a="${i}"><kbd>${i + 1}</kbd><span>${esc(o)}</span></button>`).join("")}</div>
+    <p class="fb" id="fb" aria-live="polite"></p>`, "cook", true);
+  const v = $("#qv"), start = () => { if (Cook && Cook.token === tok && !Cook.t0 && !Cook.answered) { Cook.t0 = performance.now(); const b = $("#tbar"); if (b) b.classList.remove("wait"); } };
+  if (q.type === "word") { v.addEventListener("playing", start, { once: true }); setTimeout(start, 6000); }
+  else { v.addEventListener("ended", start, { once: true }); setTimeout(start, 25000); $("#tnow").textContent = "Watch the whole clip. The timer starts when it ends."; }
+  v.addEventListener("error", start, { once: true });
+  v.src = q.clip; v.play().catch(() => {});
+}
+function tickTimer() {
+  const C = Cook; if (!C || C.answered || !C.q) return;
+  const w = windowsFor(C.q.type), span = w[2] + 3, eat = $("#teat"), now = $("#tnow"), nx = $("#tnext"); if (!eat) return;
+  if (!C.t0) { eat.style.width = "0"; return; }
+  const el = (performance.now() - C.t0) / 1000, g = grade(el, C.q.type);
+  eat.style.width = Math.min(100, (el / span) * 100) + "%";
+  const txt = `${GRADES[g].name.replace("!", "")} · ${el.toFixed(1)}s`;
+  if (now.textContent !== txt) { now.textContent = txt; now.style.color = GRADES[g].col; }
+  const cut = g === "perfect" ? w[0] : g === "great" ? w[1] : g === "good" ? w[2] : null;
+  nx.textContent = cut ? `${(cut - el).toFixed(1)}s left for ${GRADES[g].name.replace("!", "")}` : "Still counts. Answer when you're sure.";
+}
+function record(q, ok) { const bag = q.type === "sent" ? S.ss : q.type === "spell" ? S.fs : S.ws, id = q.target.id; bag[id] = bag[id] || { c: 0, m: 0 }; bag[id][ok ? "c" : "m"]++; }
+function answer(i) {
+  const C = Cook; if (!C || C.answered) return; C.answered = true;
+  const q = C.q, ok = i === q.answer, el = C.t0 ? (performance.now() - C.t0) / 1000 : 0;
+  document.querySelectorAll(".opt").forEach((b, j) => { b.disabled = true; if (j === q.answer) b.classList.add("right"); else if (j === i) b.classList.add("wrong"); });
+  const rb = $("#dialog [data-q=replay]"); if (rb) rb.disabled = true;
+  record(q, ok); S.today.right += ok ? 1 : 0; S.today.wrong += ok ? 0 : 1; S.week.right += ok ? 1 : 0; S.week.wrong += ok ? 0 : 1;
+  const gloss = q.target.gloss || "", fb = $("#fb");
+  if (ok) {
+    const g = grade(el, q.type); C.grades.push(g); S.st.right++;
+    if (g === "perfect") { S.st.perfect++; S.today.perfect++; SND.perfect(); } else if (g === "slow") SND.slow(); else SND.good();
+    fb.innerHTML = `<span style="color:${GRADES[g].col}">${GRADES[g].name}</span> ${GRADES[g].note} <span class="g">· ${C.t0 ? el.toFixed(1) + "s" : "before the timer"} · ${esc(gloss)}</span>`;
+    const lab = $("#tnow"); if (lab) { lab.textContent = `${GRADES[g].name.replace("!", "")} · ${el.toFixed(1)}s`; lab.style.color = GRADES[g].col; }
+    C.timer = setTimeout(nextStep, 1000);
+  } else {
+    C.grades.push("burnt"); S.st.wrong++; SND.wrong();
+    fb.innerHTML = `Burnt! It was <b>${esc(q.options[q.answer])}</b> <span class="g">${esc(gloss)}</span> <button class="btn pri" data-q="go" style="margin-left:6px">Keep cooking</button>`;
+    $("#fb [data-q=go]").focus();
+  }
+  save();
+}
+function nextStep() {
+  const C = Cook; if (!C || !C.answered) return; clearTimeout(C.timer);
+  if (C.step + 1 < C.cu.dish.s.length) { C.step++; SND.sizzle(); showStep(); }
+  else serve();
+}
+function serve() {
+  const C = Cook, cu = C.cu, d = cu.dish, lv = S.up.decor;
+  const scores = C.grades.map((g) => GRADES[g].score), avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+  const stars = avg === 0 ? 0 : Math.max(1, Math.min(5, Math.round(avg)));
+  const base = priceOf(d, cu), pay = Math.round(base * TUNE.starPay[stars]);
+  const tip = stars >= 4 ? Math.round(pay * (0.1 + 0.05 * lv) * (stars === 5 ? 1.5 : 1)) : 0;
+  let rep = TUNE.starRep[stars]; if (rep > 0) rep *= (1 + 0.1 * lv) * Math.max(0.3, 1.2 - S.rep / 100); if (cu.critic) rep *= TUNE.criticRep; rep = Math.round(rep * 10) / 10;
+  const rep0 = S.rep; S.rep = Math.max(0, Math.min(100, S.rep + rep)); const repD = Math.round((S.rep - rep0) * 10) / 10;
+  const total = pay + tip;
+  S.money += total; S.earned += total; S.st.served++; S.st.stars += stars;
+  Object.assign(S.today, { money: S.today.money + total, tips: S.today.tips + tip, served: S.today.served + 1, stars: S.today.stars + stars, sentBack: S.today.sentBack + (stars === 0 ? 1 : 0) });
+  S.week.money += total; S.week.served++; S.week.stars += stars; S.week.dishes[d.id] = (S.week.dishes[d.id] || 0) + 1;
+  cu.stars = stars; cu.state = "eat"; cu.t = 0;
+  const [x, y] = [cu.sx, cu.sy];
+  if (total) addFloat(x, y - 210, "+" + money(total), "#3ccf7a", 38, 1.8);
+  if (repD) addFloat(x, y - 250, `${repD > 0 ? "+" : ""}${repD} rep`, repD > 0 ? "#f7c948" : "#ff5d5d", 26, 1.8);
+  SND.bell(); if (total) setTimeout(SND.cash, 250);
+  const b = $("#hMoney"); b.classList.add("bump"); setTimeout(() => b.classList.remove("bump"), 160);
+  const msg = stars === 5 ? "Perfection! They loved it." : stars === 4 ? "Delicious! Great job." : stars === 3 ? "Tasty. A solid plate." : stars === 2 ? "It was okay, a little slow." : stars === 1 ? "Rough plate. They weren't happy." : "Sent back! Every step was burnt.";
+  openModal(`<div class="served"><div class="big">${stars ? d.i : "🤢"}</div><h2>${esc(d.n)} is served!</h2><div class="st">${starStr(stars)}</div><p class="hint">${msg}${cu.critic ? " The food critic's review counts triple." : ""}</p>
+    <div class="lines"><div><span>Dish (${stars} star${stars === 1 ? "" : "s"}${cu.vip ? ", VIP" : ""})</span><b>${money(pay)}</b></div>${tip ? `<div><span>Tip</span><b>${money(tip)}</b></div>` : ""}<div class="${repD < 0 ? "neg" : ""}"><span>Reputation</span><b>${repD > 0 ? "+" : ""}${repD}</b></div></div>
+    <div class="steps">${C.grades.map((g, i) => `<span style="color:${GRADES[g].col};border-color:${GRADES[g].col}">${esc(d.s[i])} · ${GRADES[g].name.replace("!", "")}</span>`).join("")}</div>
+    <button class="btn pri" data-q="served">Next order<kbd>Enter</kbd></button></div>`, "served");
+  C.timer = setTimeout(closeServed, 4500);
+  save(); renderPanel();
+}
+function closeServed() {
+  if (!Cook) return; clearTimeout(Cook.timer); Cook = null; closeModal(); renderRail();
+  if (svc.open && svc.list.every((u) => !["queue", "walk", "wait", "cook"].includes(u.state))) setTimeout(() => { if (svc.open) mealDone(); }, 1200);
+}
+
+/* ================= end of day / week ================= */
+function dayEnd() {
+  if (modalOpen()) return;
+  const T = S.today || { money: 0, tips: 0, served: 0, stars: 0, perfect: 0, right: 0, wrong: 0, rep0: S.rep };
+  const avg = T.served ? (T.stars / T.served).toFixed(1) : "–", acc = T.right + T.wrong ? Math.round((T.right / (T.right + T.wrong)) * 100) + "%" : "–";
+  const repD = Math.round((S.rep - T.rep0) * 10) / 10;
+  S.st.bestDay = Math.max(S.st.bestDay, T.money);
+  const endsWeek = weekday() === 6;
+  let weekHTML = "";
+  if (endsWeek && S.week) {
+    const Wk = S.week, top = Object.entries(Wk.dishes).sort((a, b) => b[1] - a[1])[0], wacc = Wk.right + Wk.wrong ? Math.round((Wk.right / (Wk.right + Wk.wrong)) * 100) : 0;
+    const wrep = Math.round((S.rep - Wk.rep0) * 10) / 10;
+    weekHTML = `<h3>Week ${Wk.no} report</h3><div class="sum"><div><b>${money(Wk.money)}</b><small>earned</small></div><div><b>${Wk.served}</b><small>dishes served</small></div><div><b>${wacc}%</b><small>accuracy</small></div><div><b>${wrep > 0 ? "+" : ""}${wrep}</b><small>reputation</small></div></div>
+      ${top && dish(top[0]) ? `<p class="hint">Best seller: ${dish(top[0]).i} ${esc(dish(top[0]).n)} (${top[1]} served). Next week brings a new featured dish worth +25%.</p>` : ""}`;
+  }
+  openModal(`<h2>${DAYS[weekday()]} is done!</h2><p class="hint">Week ${weekNo()}, day ${S.day} at ${esc(S.name || "your restaurant")}.</p>
+    <div class="sum"><div><b>${money(T.money)}</b><small>earned today</small></div><div><b>${T.served}</b><small>dishes</small></div><div><b>${avg}★</b><small>average plate</small></div><div><b>${repD > 0 ? "+" : ""}${repD}</b><small>reputation</small></div></div>
+    <div class="sum"><div><b>${acc}</b><small>accuracy</small></div><div><b>${T.perfect}</b><small>perfect steps</small></div><div><b>${money(T.tips)}</b><small>in tips</small></div><div><b>${T.sentBack || 0}</b><small>sent back</small></div></div>
+    ${weekHTML}
+    <p class="hint">Tomorrow's menu changes. Spend your money on upgrades and recipes in the side panel any time between meals.</p>
+    <div class="row"><span class="spacer"></span><button class="btn pri" data-x="nextday">Start ${DAYS[(weekday() + 1) % 7]}</button></div>`, "day");
+}
+function nextDay() {
+  S.day++; S.meal = 0; S.today = null; ensureMenu(); bgDirty = true; save(); closeModal(); renderRail(); renderPanel();
+  const f = dish(S.featured.id), sp = dish(S.menu.special);
+  toast(weekday() === 0 ? `Week ${weekNo()} begins! Featured dish: ${f.n} (+25%).` : `Today's special: ${sp.n} (+50%).`);
+}
+
+/* ================= modal ================= */
+let modalKind = null;
+const modalOpen = () => !$("#modal").hidden;
+function openModal(html, kind, wide) {
+  const old = $("#dialog video"); if (old) { old.pause(); old.removeAttribute("src"); old.load(); }
+  modalKind = kind; $("#dialog").className = "dialog" + (wide ? " wide" : ""); $("#dialog").innerHTML = html; $("#modal").hidden = false;
+  const f = $("#dialog").querySelector(".opt, input, .btn.pri, button"); if (f) f.focus({ preventScroll: true });
+}
+function closeModal() { const v = $("#dialog video"); if (v) { v.pause(); v.removeAttribute("src"); v.load(); } $("#modal").hidden = true; $("#dialog").innerHTML = ""; modalKind = null; }
+function replay() {
+  const q = $("#dialog [data-q=replay]"), v = $("#qv"); if (!q || !v || q.disabled) return;
+  if (modalKind === "cook") { q.disabled = true; q.innerHTML = "No replays left"; }
+  v.currentTime = 0; v.play().catch(() => {});
+}
+$("#modal").addEventListener("click", (e) => {
+  if (e.target === $("#modal")) { if (modalKind === "watch" || modalKind === "confirm") closeModal(); else if (modalKind === "served") closeServed(); return; }
+  const a = e.target.closest("[data-a]"); if (a && modalKind === "cook") return answer(+a.dataset.a);
+  const q = e.target.closest("[data-q]"); if (!q) return;
+  const v = $("#qv"), act = q.dataset.q;
+  if (act === "replay") replay();
+  else if (act === "slow" && v) { const on = q.getAttribute("aria-pressed") !== "true"; q.setAttribute("aria-pressed", on); v.playbackRate = on ? 0.6 : 1; q.classList.toggle("pri", on); }
+  else if (act === "go") nextStep();
+  else if (act === "served") closeServed();
+});
+document.addEventListener("keydown", (e) => {
+  if (modalOpen()) {
+    if (modalKind === "cook" && Cook) {
+      if (!Cook.answered && /^[1-4]$/.test(e.key) && +e.key <= Cook.q.options.length) { e.preventDefault(); answer(+e.key - 1); }
+      else if (!Cook.answered && (e.key === "r" || e.key === "R")) { e.preventDefault(); replay(); }
+      else if (Cook.answered && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); nextStep(); }
+    } else if (modalKind === "served" && (e.key === "Enter" || e.key === " " || e.key === "Escape")) { e.preventDefault(); closeServed(); }
+    else if ((modalKind === "watch" || modalKind === "confirm") && e.key === "Escape") closeModal();
+    return;
+  }
+  const tag = (document.activeElement && document.activeElement.tagName) || "";
+  if (e.key === " " && !/INPUT|BUTTON|SELECT|TEXTAREA/.test(tag)) { e.preventDefault(); mainAction(); }
+});
+
+/* ================= side panel ================= */
+let tab = "menu";
+$("#tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (!b) return; tab = b.dataset.tab; document.querySelectorAll("#tabs button").forEach((x) => x.setAttribute("aria-selected", x === b)); renderPanel(); });
+const buyBtn = (cost, act, extra = "", label = "") => `<button class="buy" data-cost="${cost}" data-act="${act}" ${extra}>${label}${money(cost)}</button>`;
+function dishRow(d, extra = "") {
+  const sp = S.menu && S.menu.special === d.id, ft = S.featured && S.featured.id === d.id;
+  return `<div class="dish"><span class="ic">${d.i}</span><b>${esc(d.n)}${sp ? '<span class="tag gold">Special +50%</span>' : ""}${ft ? '<span class="tag blue">Featured +25%</span>' : ""}</b><p>${d.s.map(esc).join(" → ")} · ${d.s.length} questions</p>${extra || `<span class="pr">${money(priceOf(d))}</span>`}</div>`;
+}
+function renderPanel() {
+  const P = $("#panel"), t = TYPE();
+  if (!S.type) { P.innerHTML = `<h2>Welcome</h2><p class="hint">Name your restaurant and pick its type to get started.</p>`; return; }
+  ensureMenu();
+  if (tab === "menu") {
+    const sp = dish(S.menu.special), ft = dish(S.featured.id);
+    P.innerHTML = `<h2>Today's menu</h2><p class="hint">${DAYS[weekday()]}, week ${weekNo()}. The menu changes every day. Customers order from the meal that's open.</p>
+      ${MEALS.map((m, i) => `<h3>${m.name}${i < S.meal ? " · done" : i === S.meal ? (svc.open ? " · serving now" : " · next") : ""}</h3>${S.menu[m.id].map((id) => dishRow(dish(id))).join("")}`).join("")}
+      <h3>Today's guests</h3><p class="hint">About ${guestsPerMeal()} guests per meal: ${seats()} tables, and your ${repTitle().toLowerCase()} reputation draws ${demand()}${isWeekend() ? " (weekend crowd +1)" : ""}. ${weekday() === 6 ? "A food critic visits at dinner tonight. Their review counts triple." : ""}</p>
+      <p class="hint">★ ${sp ? esc(sp.n) : ""} is today's special. Its last step is always a sentence. ${ft ? esc(ft.n) : ""} is this week's featured dish.</p>`;
+  } else if (tab === "ups") {
+    P.innerHTML = `<h2>Upgrades</h2>${UPS.map((u) => { const l = S.up[u.id], mx = l >= u.max;
+      return `<div class="item"><b>${u.name}<span class="lv">Level ${l}</span></b><p>${esc(u.desc(l))}</p>${mx ? `<button class="buy" disabled>Maxed</button>` : buyBtn(u.cost(l), "up", `data-id="${u.id}"`)}</div>`; }).join("")}
+      <p class="hint">Speed windows now: Sign ${windowsFor("word").map((s) => s.toFixed(1)).join(" / ")}s · Spelling ${windowsFor("spell").map((s) => s.toFixed(1)).join(" / ")}s · Sentence ${windowsFor("sent").map((s) => s.toFixed(1)).join(" / ")}s for Perfect / Great / Good.</p>`;
+  } else if (tab === "recipes") {
+    const own = owned();
+    P.innerHTML = `<h2>${t.icon} ${esc(t.name)} recipes</h2><p class="hint">Learn new dishes to grow your menu. A new recipe goes on the menu at its next meal. Bigger dishes take more steps and pay more.</p>
+      ${MEALS.map((m) => `<h3>${m.name}</h3>${t.dishes.filter((d) => d.m === m.id).map((d) => own.includes(d.id) ? dishRow(d) : `<div class="dish off"><span class="ic">${d.i}</span><b>${esc(d.n)}</b><p>${d.s.map(esc).join(" → ")} · sells for ${money(priceOf(d))}</p>${buyBtn(recipeCost(d), "recipe", `data-id="${d.id}"`, "Learn ")}</div>`).join("")}`).join("")}`;
+  } else if (tab === "review") {
+    const tot = S.st.right + S.st.wrong, acc = tot ? Math.round((S.st.right / tot) * 100) : 0, rows = [];
+    for (const [id, st] of Object.entries(S.ws)) { const w = WORDS.find((x) => x.id === id); if (w && st.m) rows.push({ kind: "w", id, en: w.en, gloss: w.gloss, m: st.m, c: st.c }); }
+    for (const [id, st] of Object.entries(S.fs)) { const x = SPELL.find((y) => y.id === id); if (x && st.m) rows.push({ kind: "f", id, en: x.en, gloss: "fingerspelled", m: st.m, c: st.c }); }
+    for (const [id, st] of Object.entries(S.ss)) { const s = SENTS.find((x) => x.id === id); if (s && st.m) rows.push({ kind: "s", id, en: s.en, gloss: s.gloss, m: st.m, c: st.c }); }
+    rows.sort((a, b) => b.m - a.m || a.c - b.c);
+    P.innerHTML = `<h2>Review</h2>
+      <div class="statrow"><div><b>${acc}%</b><small>accuracy</small></div><div><b>${S.st.perfect}</b><small>perfect steps</small></div><div><b>${S.st.served ? (S.st.stars / S.st.served).toFixed(1) : "–"}★</b><small>average plate</small></div></div>
+      <div class="statrow"><div><b>${S.st.served}</b><small>dishes served</small></div><div><b>${money(S.earned)}</b><small>total earned</small></div><div><b>${money(S.st.bestDay)}</b><small>best day</small></div></div>
+      <h3>Signs to review</h3>${rows.length ? rows.slice(0, 40).map((r) => `<div class="missed"><div><b>${esc(r.en)}</b><small>${esc(r.gloss)} · missed ${r.m}, right ${r.c}</small></div><button class="btn" data-act="watch" data-k="${r.kind}" data-id="${esc(r.id)}">Watch</button></div>`).join("") : `<p class="hint">Signs you miss show up here so you can watch them again. Missed signs also come up more often in the kitchen.</p>`}`;
+  } else {
+    P.innerHTML = `<h2>Settings</h2>
+      <div class="field"><label for="sName">Restaurant name</label><input type="text" id="sName" maxlength="26" value="${esc(S.name)}"></div>
+      <div class="field"><label>Restaurant type</label><div class="row">${TYPES.map((x) => `<button class="btn ${x.id === S.type ? "pri" : ""}" data-act="type" data-id="${x.id}" ${svc.open ? "disabled" : ""}>${x.icon} ${esc(x.name)}</button>`).join("")}</div><p class="hint">Switching keeps your money, upgrades and reputation. Each type keeps its own recipes. ${svc.open ? "Finish this meal first." : ""}</p></div>
+      <div class="field"><label>Units in the kitchen</label>${[2, 3, 4].map((u) => `<label class="check"><input type="checkbox" data-unit="${u}" ${S.set.units.includes(u) ? "checked" : ""}> Unit ${u}</label>`).join("")}</div>
+      <label class="check"><input type="checkbox" id="sSpell" ${S.set.spell ? "checked" : ""}> Fingerspelling steps</label>
+      <label class="check"><input type="checkbox" id="sSent" ${S.set.sent ? "checked" : ""}> Sentence steps (daily specials and the food critic)</label>
+      <label class="check"><input type="checkbox" id="sSound" ${S.set.sound ? "checked" : ""}> Sound effects</label>
+      <p class="hint">${poolWords().length} signs, ${S.set.spell ? SPELL.length : 0} fingerspelled words and ${S.set.sent ? poolSents().length : 0} sentences in play.</p>
+      <button class="btn danger" data-act="reset">Start over</button>`;
+  }
+  refreshBuy();
+}
+function refreshBuy() { document.querySelectorAll("#panel [data-cost]").forEach((b) => { b.disabled = S.money < +b.dataset.cost; }); }
+setInterval(refreshBuy, 300);
+function spend(cost) { if (S.money < cost) return false; S.money -= cost; SND.buy(); return true; }
+$("#panel").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; ac();
+  const act = b.dataset.act, cost = +b.dataset.cost || 0;
+  if (act === "up") { const u = UPS.find((x) => x.id === b.dataset.id); if (spend(cost)) { S.up[u.id]++; bgDirty = true; toast(u.id === "decor" ? `New decor: ${DECOR[S.up.decor - 1]}!` : `${u.name} upgraded to level ${S.up[u.id]}`); } }
+  else if (act === "recipe") {
+    const d = dish(b.dataset.id); if (!d || !spend(cost)) return; owned().push(d.id);
+    const mi = MEALS.findIndex((m) => m.id === d.m);
+    if (mi > S.meal || (mi === S.meal && !svc.open)) { S.menu[d.m].push(d.id); toast(`${d.n} is on today's ${MEALS[mi].name.toLowerCase()} menu!`); }
+    else { S.newRec.push(d.id); toast(`You learned ${d.n}! It's on the menu tomorrow.`); }
+    bgDirty = true;
+  }
+  else if (act === "type") { if (svc.open) return; S.type = b.dataset.id; S.menu = null; S.featured = null; ensureMenu(); applyTheme(); toast(`Now serving ${TYPE().name} food!`); }
+  else if (act === "watch") return watch(b.dataset.k, b.dataset.id);
+  else if (act === "reset") return confirmReset();
+  save(); renderPanel();
+});
+$("#panel").addEventListener("input", (e) => { if (e.target.id === "sName") { S.name = e.target.value.trim().slice(0, 26); bgDirty = true; save(); } });
+$("#panel").addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.dataset.unit) { const u = +t.dataset.unit; S.set.units = t.checked ? [...new Set([...S.set.units, u])].sort() : S.set.units.filter((x) => x !== u); if (!S.set.units.length) { S.set.units = [u]; t.checked = true; toast("Keep at least one unit on"); } }
+  else if (t.id === "sSpell") S.set.spell = t.checked; else if (t.id === "sSent") S.set.sent = t.checked; else if (t.id === "sSound") S.set.sound = t.checked;
+  else return;
+  save(); renderPanel();
+});
+
+function watch(k, id) {
+  let src, title, sub;
+  if (k === "w") { const w = WORDS.find((x) => x.id === id); src = wordClip(w); title = w.en; sub = w.gloss; }
+  else if (k === "f") { const t = SPELL.find((x) => x.id === id); src = spellClip(t); title = t.en; sub = t.gloss; }
+  else { const s = SENTS.find((x) => x.id === id); src = sentClip(s); title = s.en; sub = s.gloss; }
+  openModal(`<h2>${esc(title)}</h2><p class="hint">${esc(sub)}</p><div class="vid"><video id="qv" muted playsinline autoplay loop></video></div>
+    <div class="row"><button class="btn" data-q="replay">Replay</button><button class="btn" data-q="slow" aria-pressed="false">Slow motion</button><span class="spacer"></span><button class="btn pri" data-x="close">Close</button></div>`, "watch");
+  const v = $("#qv"); v.src = src; v.play().catch(() => {});
+}
+function confirmReset() {
+  openModal(`<h2>Start over?</h2><p>This clears your restaurant, money, upgrades, recipes, reputation and sign stats on this device.</p>
+    <div class="row"><button class="btn" data-x="close">Keep cooking</button><span class="spacer"></span><button class="btn danger" data-x="reset">Start over</button></div>`, "confirm");
+}
+
+/* ================= setup ================= */
+let pickType = null;
+function setup() {
+  pickType = S.type || null;
+  openModal(`<h2>Open your restaurant</h2><p class="hint">Name it and pick what kind of food you serve. Your daily menu comes from your restaurant type.</p>
+    <div class="field"><label for="inName">Restaurant name</label><input type="text" id="inName" maxlength="26" placeholder="e.g. The Signing Spoon" value="${esc(S.name)}"></div>
+    <div class="types" id="inTypes">${TYPES.map((t) => `<button class="type" data-t="${t.id}" style="--tc:${t.col}" aria-pressed="${t.id === pickType}"><span class="ic">${t.icon}</span><b>${esc(t.name)}</b><small>${esc(t.blurb)}</small><small>${t.dishes.filter((d, i) => i % 4 < 2).slice(0, 4).map((d) => d.i + " " + esc(d.n)).join("<br>")}</small></button>`).join("")}</div>
+    <p class="hint">Each day has breakfast, lunch and dinner. Guests order, and every cooking step is one ASL question. Answer fast for better food, more money, tips and reputation.</p>
+    <div class="row"><span class="hint" id="inMsg"></span><span class="spacer"></span><button class="btn pri" data-x="open">Open the doors</button></div>`, "setup", true);
+  $("#inTypes").addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (!b) return; pickType = b.dataset.t; document.querySelectorAll("#inTypes .type").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
+}
+$("#dialog").addEventListener("click", (e) => {
+  const x = e.target.closest("[data-x]"); if (!x) return;
+  if (x.dataset.x === "close") closeModal();
+  else if (x.dataset.x === "nextday") nextDay();
+  else if (x.dataset.x === "reset") { try { localStorage.removeItem(KEY); } catch (er) {} S = fresh(); svc = { open: false, list: [], next: 1 }; Cook = null; closeModal(); applyTheme(); renderRail(); setup(); }
+  else if (x.dataset.x === "open") {
+    const nm = $("#inName").value.trim();
+    if (!pickType) { $("#inMsg").textContent = "Pick a restaurant type first."; return; }
+    S.name = (nm || "The Signing Spoon").slice(0, 26); S.type = pickType; S.menu = null; S.featured = null;
+    ensureMenu(); applyTheme(); save(); closeModal(); renderPanel(); renderRail();
+    toast(`Welcome to ${S.name}! Open for breakfast when you're ready.`);
+  }
+});
+
+/* ================= boot ================= */
+if (S.type) ensureMenu();
+applyTheme(); renderPanel(); renderRail(); resize();
+if (document.fonts) document.fonts.ready.then(() => { bgDirty = true; });
+if (!S.name || !S.type) setup();
+window.addEventListener("beforeunload", save);
+document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
+requestAnimationFrame((t) => { last = t; frame(t); });
+}
+</script>
+</body>
+</html>
