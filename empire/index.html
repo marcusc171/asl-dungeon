@@ -208,7 +208,7 @@ const UPS = [
   { id: "spawn", name: "Ball Kid", max: 10, cost: (l) => Math.round(35 * Math.pow(1.75, l)), desc: (l) => `A new ball every ${gapAt(l).toFixed(1)}s${l < 10 ? `. Next: ${gapAt(l + 1).toFixed(1)}s` : ""}.` },
 ];
 const valAt = (l) => Math.round(5 * Math.pow(1.32, l));
-const gapAt = (l) => 4.2 * Math.pow(0.86, l);
+const gapAt = (l) => 7.2 * Math.pow(0.86, l);
 
 /* ================= state ================= */
 const KEY = "aslHoopEmpire.v1";
